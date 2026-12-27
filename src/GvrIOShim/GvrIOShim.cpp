@@ -78,6 +78,7 @@
 #include <string.h>
 #include "GvrIOPad.h"
 #include "GvrIOWheel.h"
+#include "GvrIOFfb.h"
 
 static const DWORD kHeartbeatRva      = 0x0000C02C;  // cGvrIO's worker-ack byte
 static volatile DWORD g_watchdogTid = 0;             // its expected AV at exit is not logged (veh_handler)
@@ -932,6 +933,9 @@ static bool oem_board_missing(int id)
     return *(void* const*)(base + 0xE210) == NULL;
 }
 
+static void* (__cdecl *s_oemSend)(Gvr::Zeus::GvrIO::sMessage*) = 0;
+static void* oem_send(int* msg) { return s_oemSend ? s_oemSend((Gvr::Zeus::GvrIO::sMessage*)msg) : 0; }
+
 void* Gvr::Zeus::GvrIO::GvrIOMessageSend(Gvr::Zeus::GvrIO::sMessage* msg)
 {
     typedef void* (__cdecl *Fn)(sMessage*);
@@ -981,6 +985,11 @@ void* Gvr::Zeus::GvrIO::GvrIOMessageSend(Gvr::Zeus::GvrIO::sMessage* msg)
             if (id == 0x14) InterlockedExchange(&g_rangeY, v < 1 ? 1 : v);
             return rs;
         }
+    }
+    if (!g_isShell && oemFn) {
+        s_oemSend = oemFn;
+        if (g_logging) ffb_trace((const int*)msg);
+        if (ffb_filter((const int*)msg, oem_send)) return 0;
     }
     void* r = oemFn ? oemFn(msg) : 0;
     if (!g_isShell) {

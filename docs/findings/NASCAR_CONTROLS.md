@@ -169,7 +169,7 @@ Horn (final, 2026-10-05): the horn is keyboard J or pad Circle. Both press the c
 
 The OEM already supports a PC force-feedback wheel. `Steering.dll` has a DirectInput back end. It is the GvrIO plug-in that `GvrIO.xml`'s `<controller type="Steering">` loads, and it sits next to both programs.
 
-* It enumerates attached force-feedback devices of type `DI8DEVTYPE_DRIVING` (0x16) and opens one exclusive + background.
+* It enumerates attached force-feedback devices of type `DI8DEVTYPE_DRIVING` (0x16) and opens one exclusive + foreground.
 * It turns autocentre off and creates Spring, Damper, two Sine and a ConstantForce effect.
 * Only without such a device does it fall back to its HID protocol for the cabinet's Happ FFB board.
 * It reads only the wheel's X axis (`GetDeviceState(0x110)` at `0x10003090`, `lX` as a word). On the cabinet, the pedals come from the I/O board.
@@ -187,6 +187,8 @@ Steering.dll maps these effects to DirectInput:
 
 There is no physics steering torque.
 
+On the cabinet's own motor board the same values are stronger. Steering.dll doubles the force and divides the offset by the spring ramp (msg `0x56`, 70 = 0.70). A wall hit is 25 % torque there and 9 % through DirectInput. `GvrIOFfb.cpp` restores both steps for collisions and holds each knock for `[Wheel] CollisionTime`. With `[Debug] Log = true` it also logs what the race sends and what the wheel answers.
+
 The arcade defaults come from the `GvrSinglePlayer.PLR` profile "FF Handling". The operator setting "Steering Feedback Strength" picks Normal or Light (`-handling 0/1`). The values, Normal / Light, are spring 40 / 25, damper 40 / 25, rumble 70-75 / 50-55, grass 21-32 / 11-21, collision cars 25/15 (offset/force) and walls 35/25. The EA `.CTL` FFB block is dead code. The exe holds no DirectInput effect GUIDs.
 
 The shim's part is in `src\GvrIOShim\GvrIOWheel.cpp`, set by `[Wheel]` in `nascar_settings.ini`:
@@ -201,7 +203,7 @@ The shim's part is in `src\GvrIOShim\GvrIOWheel.cpp`, set by `[Wheel]` in `nasca
   * `off` means no shim effects.
 * A trap was fixed at the same time. GvrIOPad's shared `GetDeviceState` hook used to treat every read of >= 256 bytes as a keyboard. Steering.dll's 272-byte `DIJOYSTATE2` read would have received the pad's right-stick camera keys as button presses. Now only reads of exactly 256 bytes count, and the shim's own wheel is skipped.
 * Known risks:
-  1. The shell and the race both load Steering.dll. If the shell keeps the wheel exclusively while the race runs, the race's acquire would fail. The race may then get no force feedback. So force feedback working in the menus does not prove it works in a race.
+  1. Steering.dll holds the wheel only while its own window is in front. The menus lose it when the race comes up. Another program holding the wheel still blocks the arcade's force feedback.
   2. The DFGT must run in native mode (Logitech G HUB / Gaming Software). Only then does it enumerate as a driving device with separate pedals.
   3. Steering.dll's shell self-test can write `ForceFeedbackBroken` to the NASCAR registry key.
 

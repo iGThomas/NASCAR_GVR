@@ -59,7 +59,7 @@
 //                      cabinet (for a force-feedback base that does not report itself as
 //                      a driving device Steering.dll finds nothing: then ours, as shim);
 //                      cabinet: it opens any attached force-feedback DI8DEVTYPE_DRIVING
-//                      device itself (exclusive, background) and runs the race's
+//                      device itself (exclusive, foreground) and runs the race's
 //                      effects - centring spring, damper, grass / rumble-strip sines,
 //                      collision jolts (GvrIO device 5 msgs 0x1d / 0x35 / 0x19 / 0x1b;
 //                      NASCAR_CONTROLS.md 4.y). Steering.dll reads only the wheel's X
@@ -539,9 +539,10 @@ static const WheelPreset g_presets[] = {
     { VP(046d, c299), "Logitech G25",                         AX_RZ, AX_Y,  false, -1, true },
     { VP(046d, c29b), "Logitech G27",                         AX_RZ, AX_Y,  false,  8, true },
     { VP(046d, c24f), "Logitech G29",                         AX_RZ, AX_Y,  false, 12, true },
-    { VP(046d, c262), "Logitech G920",                        AX_RZ, AX_Y,  false, 13, true },
+    // G920: gas and brake the other way round, see g920_swap
+    { VP(046d, c262), "Logitech G920",                        AX_Y,  AX_RZ, false, 12, true },
     { VP(046d, c266), "Logitech G923 (PlayStation)",          AX_RZ, AX_Y,  false, 12, true },
-    { VP(046d, c26e), "Logitech G923 (Xbox)",                 AX_RZ, AX_Y,  false, 13, true },
+    { VP(046d, c26e), "Logitech G923 (Xbox)",                 AX_RZ, AX_Y,  false, 12, true },
     // Thrustmaster: the layout depends on the wheel's mode (PS3 / PS4 switch)
     { VP(044f, b66e), "Thrustmaster T300RS (PS3 mode)",       AX_Z,  AX_RZ, false, -1, false },
     { VP(044f, b66d), "Thrustmaster T300RS (PS4 mode)",       AX_Y,  AX_Z,  false, -1, false },
@@ -665,8 +666,7 @@ static void choose_shifter(DWORD id, const char* devName)
 {
     const WheelPreset* p = find_preset(id);
     int g1 = p ? p->gear1 : -1;
-    if (!p && (strstr(devName, "G29") || strstr(devName, "G923"))) g1 = 12;
-    if (!p && strstr(devName, "G920")) g1 = 13;
+    if (!p && (strstr(devName, "G29") || strstr(devName, "G920") || strstr(devName, "G923"))) g1 = 12;
     if (g1 >= 0) {
         static const char* gears[6] = { "gear1", "gear2", "gear3", "gear4", "gear4", "gear4" };
         for (int i = 0; i < 6; ++i)
@@ -674,6 +674,32 @@ static void choose_shifter(DWORD id, const char* devName)
         shim_log("wheel: H-shifter defaults - buttons %d..%d = gear 1, 2, 3, 4, 4, 4 ([Wheel] ButtonN overrides)",
                  g1, g1 + 5);
     }
+}
+
+// Up to v1.2.3 the G920 preset had gas and brake reversed, so its owners set SwapPedals = true.
+// That setting must not reverse the corrected preset. nascar_calibration.ini [Pedals] G920Swap
+// remembers which it was: 1 = set for the old preset (ignore it), 2 = decided with the new one.
+// `calibrated` = these pedals were calibrated before, so an older version has run with them.
+static bool g920_swap(bool swap, bool calibrated, int* mark)
+{
+    if (!*mark) *mark = swap && calibrated ? 1 : 2;
+    if (*mark == 1 && !swap) *mark = 2;
+    return swap && *mark == 2;
+}
+
+static bool g920_swap_saved(DWORD id, bool swap)
+{
+    char path[MAX_PATH], v[32];
+    if (!cal_path(path, sizeof path)) return swap;
+    int was = GetPrivateProfileIntA("Pedals", "G920Swap", 0, path), mark = was;
+    GetPrivateProfileStringA("Pedals", "Device", "", v, sizeof v, path);
+    bool use = g920_swap(swap, strtoul(v, NULL, 16) == id, &mark);
+    if (mark != was) {
+        _snprintf(v, sizeof v, "%d", mark);
+        WritePrivateProfileStringA("Pedals", "G920Swap", v, path);
+    }
+    if (swap && !use) shim_log("wheel: SwapPedals = true was set for the old, reversed G920 layout - not needed any more, ignored");
+    return use;
 }
 
 // Under g_wcs: decide the pedal layout of the pedal source just chosen (the wheel, or the
@@ -706,8 +732,10 @@ static void choose_layout(DWORD id, const Learn* lr, int skip)
     }
     if (g_axGas != AX_AUTO) gas = g_axGas;
     if (g_axBrake != AX_AUTO && !comb) brake = g_axBrake;
+    bool swap = g_swapPedals;
+    if (p && LOWORD(id) == 0x046D && HIWORD(id) == 0xC262) swap = g920_swap_saved(id, swap);
     if (comb) brake = gas;
-    else if (g_swapPedals) { int t = gas; gas = brake; brake = t; }
+    else if (swap) { int t = gas; gas = brake; brake = t; }
     g_useGas = gas; g_useBrake = brake; g_combined = comb;
     g_gasDown = !g_swapPedals;
     // an unknown or unconfirmed layout may still turn out to be one combined axis
@@ -723,7 +751,7 @@ static void choose_layout(DWORD id, const Learn* lr, int skip)
                  g_gasDown ? "down" : "up", from);
     else
         shim_log("wheel: pedals gas = '%s', brake = '%s'%s (%s)%s", ax_name(gas), ax_name(brake),
-                 g_swapPedals ? " (swapped)" : "", from,
+                 swap ? " (swapped)" : "", from,
                  p && !p->sure ? " - layout not yet confirmed on Windows: if gas brakes, set [Wheel] SwapPedals = true" : "");
 }
 

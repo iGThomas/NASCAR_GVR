@@ -14,7 +14,14 @@ These wheels work with their own wheel and pedals:
 
 Logitech G HUB is not needed, but it does no harm.
 
-Force feedback is the arcade's own: centring, damping, vibration on grass and kerbs, and jolts in collisions. It also works on bases that Windows lists as a joystick.
+Force feedback is the arcade's own: centring, damping, vibration on grass and kerbs, and jolts in collisions. Bases that Windows lists as a joystick get centring and damping only.
+
+The arcade sends no vibration on tarmac. Collisions are knocks to one side. Two settings under `[Wheel]` change them:
+
+| Setting | What it does |
+|---|---|
+| `CollisionForce` | Strength in percent. 100 is the arcade machine's strength, 0 means none, 400 is the most. |
+| `CollisionTime` | Length of a knock in milliseconds. |
 
 ## Separate pedals, shifters and button boxes
 
