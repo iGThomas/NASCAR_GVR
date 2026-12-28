@@ -37,4 +37,5 @@ void reg_attach(void);
 unsigned pad_button_bit(const char* name);
 // GvrIOShim.cpp, once the log is open: the results of the front-end hooks set in pad_attach.
 void pad_log_early(void);
+void taming_hook_music(void);
 unsigned pad_hat_bits(int hat);

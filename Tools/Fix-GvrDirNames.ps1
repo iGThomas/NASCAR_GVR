@@ -55,6 +55,7 @@ $CorrectNames = @(
     "2004 NNS",
     "2005 NEXTEL Cup",
     "Basic Settings",
+    "Watkins Glen",
     "New Hampshire",
     "Pit Elements",
     "Tab Backgrounds",

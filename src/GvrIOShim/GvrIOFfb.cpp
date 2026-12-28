@@ -8,6 +8,15 @@
 //  second. ffb_filter restores both steps and holds the jolt for [Wheel] CollisionTime.
 //  CollisionForce: 100 = as on the cabinet. The steady spring is not changed.
 //
+//  Direct forces ([Wheel] ForceStyle, automatic on the Logitech G920 and the Xbox G923).
+//  Steering.dll creates every effect at full strength and turns it down with the overall gain
+//  only. A wheel that ignores that gain holds the spring at full strength and hides the rest.
+//  In this mode the strength goes into the effect itself, a jolt is a push (constant force)
+//  instead of a moved spring, and the wheel is reset and its motor switched on once.
+//
+//  Taken back. Windows removes the effects from a wheel that is taken away (Alt+Tab) and
+//  Steering.dll sends them again only when they change. They are sent again here, on every wheel.
+//
 //  Log.
 //  The race sends its forces to GvrIO device 5 and the original Steering.dll plays them on the
 //  wheel through DirectInput. Steering.dll ignores every DirectInput error, so without this log
@@ -25,13 +34,13 @@
 #include "GvrIOPad.h"
 #include "GvrIOFfb.h"
 
-// Steering.dll keeps its state in one object, at the same offsets in both discs' builds.
-static const DWORD kStampRacing = 0x46B7AF16, kStampTeam = 0x4A5E3C7D;
+// Steering.dll keeps its state in one object, at the same offsets in the 1.1, 1.5 and 2.0.2 builds.
+static const DWORD kStampRacing = 0x46B7AF16, kStampTeam = 0x4A5E3C7D, kStamp15 = 0x4803BA81;
 static const DWORD kObjectRva   = 0x70F8;
 enum { OFS_SINE_A = 144, OFS_SINE_B = 160, OFS_DEVICE = 212, OFS_DAMPER = 216, OFS_SPRING = 220, OFS_CONSTANT = 224 };
 
-enum { E_SPRING, E_DAMPER, E_SINE_A, E_SINE_B, E_COUNT };
-static const char* const s_effName[E_COUNT] = { "spring", "damper", "vibration A", "vibration B" };
+enum { E_SPRING, E_DAMPER, E_SINE_A, E_SINE_B, E_PUSH, E_COUNT };
+static const char* const s_effName[E_COUNT] = { "spring", "damper", "vibration A", "vibration B", "push" };
 static void*   g_device = NULL;
 static void*   g_effect[E_COUNT];
 static HRESULT g_effHr[E_COUNT];
@@ -42,8 +51,77 @@ static int     g_acqLines = 0, g_effLines = 0;
 
 typedef HRESULT (STDMETHODCALLTYPE *PFN_Acquire)(void* self);
 typedef HRESULT (STDMETHODCALLTYPE *PFN_SetParameters)(void* self, LPCDIEFFECT e, DWORD flags);
+typedef HRESULT (STDMETHODCALLTYPE *PFN_Stop)(void* self);
 static PFN_Acquire       g_realAcquire = NULL;
 static PFN_SetParameters g_realSetParameters = NULL;
+static PFN_Stop          g_realStop = NULL;
+
+// ---------------------------------------------------------------- direct forces
+static bool g_direct = false, g_started = false;
+
+// What each effect should be playing, to send it again when the wheel comes back.
+struct Playing {
+    bool on;
+    DIEFFECT e; DWORD flags;
+    union { DICONDITION c; DIPERIODIC p; DICONSTANTFORCE f; BYTE raw[32]; } u;
+};
+static Playing g_play[E_COUNT];
+
+static LONG scaled(LONG v, DWORD gain) { return (LONG)((LONGLONG)v * (LONG)gain / 10000); }
+
+// The same force with the strength inside the effect and the overall gain at full.
+static void make_direct(int i, Playing& p)
+{
+    if (!(p.flags & DIEP_GAIN) || !(p.flags & DIEP_TYPESPECIFICPARAMS)) return;
+    DWORD g = p.e.dwGain > 10000 ? 10000 : p.e.dwGain;
+    if ((i == E_SPRING || i == E_DAMPER) && p.e.cbTypeSpecificParams == sizeof(DICONDITION)) {
+        p.u.c.lPositiveCoefficient = scaled(p.u.c.lPositiveCoefficient, g);
+        p.u.c.lNegativeCoefficient = scaled(p.u.c.lNegativeCoefficient, g);
+        p.u.c.dwPositiveSaturation = scaled(p.u.c.dwPositiveSaturation, g);
+        p.u.c.dwNegativeSaturation = scaled(p.u.c.dwNegativeSaturation, g);
+    } else if ((i == E_SINE_A || i == E_SINE_B) && p.e.cbTypeSpecificParams == sizeof(DIPERIODIC)) {
+        p.u.p.dwMagnitude = scaled(p.u.p.dwMagnitude, g);
+        p.u.p.lOffset = 0;               // full swing plus an offset is more than a wheel can play
+    } else return;
+    p.e.dwGain = 10000;
+}
+
+static void log_answer(int i, HRESULT hr)
+{
+    if (g_effSeen[i] && hr == g_effHr[i]) return;
+    g_effSeen[i] = true; g_effHr[i] = hr;
+    if (g_effLines++ < 40)
+        shim_log("force feedback: wheel's answer to %s -> hr 0x%08lX (%s)", s_effName[i], (unsigned long)hr,
+                 SUCCEEDED(hr) ? "ok" : hr == DIERR_NOTEXCLUSIVEACQUIRED ? "not played - Steering.dll does not hold the wheel" : "not played");
+}
+
+// Once, the first time the wheel is really held. Before that no effect has played, and later
+// a reset would remove effects that are playing.
+static void start_wheel(void)
+{
+    if (g_started || !g_direct) return;
+    g_started = true;
+    LPDIRECTINPUTDEVICE8A d = (LPDIRECTINPUTDEVICE8A)g_device;
+    HRESULT reset = d->SendForceFeedbackCommand(DISFFC_RESET);
+    HRESULT motor = d->SendForceFeedbackCommand(DISFFC_SETACTUATORSON);
+    DIPROPDWORD g; g.diph.dwSize = sizeof g; g.diph.dwHeaderSize = sizeof g.diph;
+    g.diph.dwObj = 0; g.diph.dwHow = DIPH_DEVICE; g.dwData = DI_FFNOMINALMAX;
+    HRESULT gain = d->SetProperty(DIPROP_FFGAIN, &g.diph);
+    shim_log("force feedback: wheel reset -> hr 0x%08lX, motor on -> hr 0x%08lX, full gain -> hr 0x%08lX",
+             (unsigned long)reset, (unsigned long)motor, (unsigned long)gain);
+}
+
+static void play_again(void)
+{
+    int n = 0;
+    for (int i = 0; i < E_COUNT; ++i) {
+        if (!g_play[i].on || i == E_PUSH) continue;          // a jolt is over by now
+        log_answer(i, g_realSetParameters(g_effect[i], &g_play[i].e, g_play[i].flags));
+        ++n;
+    }
+    static int s_lines = 0;
+    if (n && s_lines++ < 20) shim_log("force feedback: wheel taken back - %d effect(s) sent again", n);
+}
 
 static HRESULT STDMETHODCALLTYPE hook_Acquire(void* self)
 {
@@ -54,20 +132,62 @@ static HRESULT STDMETHODCALLTYPE hook_Acquire(void* self)
             shim_log("force feedback: Steering.dll takes the wheel -> hr 0x%08lX (%s)", (unsigned long)hr,
                      SUCCEEDED(hr) ? "ok" : hr == DIERR_OTHERAPPHASPRIO ? "refused - the race is not in front, or another program holds it" : "failed");
     }
+    // DI_OK: it was not held before this call (S_FALSE: it already was)
+    if (self == g_device && hr == DI_OK) { start_wheel(); play_again(); }
     return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE hook_SetParameters(void* self, LPCDIEFFECT e, DWORD flags)
 {
-    HRESULT hr = g_realSetParameters(self, e, flags);
     for (int i = 0; i < E_COUNT; ++i) {
-        if (self != g_effect[i] || (g_effSeen[i] && hr == g_effHr[i])) continue;
-        g_effSeen[i] = true; g_effHr[i] = hr;
-        if (g_effLines++ < 40)
-            shim_log("force feedback: wheel's answer to %s -> hr 0x%08lX (%s)", s_effName[i], (unsigned long)hr,
-                     SUCCEEDED(hr) ? "ok" : hr == DIERR_NOTEXCLUSIVEACQUIRED ? "not played - Steering.dll does not hold the wheel" : "not played");
+        if (!self || self != g_effect[i]) continue;
+        Playing& p = g_play[i];
+        if (!e || e->dwSize != sizeof(DIEFFECT) || !e->lpvTypeSpecificParams || e->cbTypeSpecificParams > sizeof p.u) break;
+        p.e = *e; p.flags = flags;
+        memcpy(&p.u, e->lpvTypeSpecificParams, e->cbTypeSpecificParams);
+        p.e.lpvTypeSpecificParams = &p.u;
+        p.e.rgdwAxes = NULL; p.e.rglDirection = NULL; p.e.lpEnvelope = NULL;      // not in the flags it uses
+        p.on = (flags & DIEP_START) != 0 && !(flags & ~(DWORD)(DIEP_START | DIEP_GAIN | DIEP_TYPESPECIFICPARAMS));
+        if (g_direct && p.on) make_direct(i, p);
+        HRESULT hr = g_realSetParameters(self, p.on ? &p.e : e, flags);
+        log_answer(i, hr);
+        return hr;
     }
-    return hr;
+    return g_realSetParameters(self, e, flags);
+}
+
+static HRESULT STDMETHODCALLTYPE hook_Stop(void* self)
+{
+    for (int i = 0; i < E_COUNT; ++i) if (self && self == g_effect[i]) g_play[i].on = false;
+    return g_realStop(self);
+}
+
+// A push that ends by itself after `ms`, so it can never stay on. percent: -100..100.
+static bool push(int percent, int ms)
+{
+    if (!g_effect[E_PUSH]) return false;
+    DICONSTANTFORCE f; f.lMagnitude = percent * 100;
+    DIEFFECT e; memset(&e, 0, sizeof e);
+    e.dwSize = sizeof e; e.dwFlags = DIEFF_CARTESIAN | DIEFF_OBJECTOFFSETS;
+    e.dwDuration = ms * 1000; e.dwGain = 10000; e.dwTriggerButton = DIEB_NOTRIGGER;
+    e.cbTypeSpecificParams = sizeof f; e.lpvTypeSpecificParams = &f;
+    HRESULT hr = g_realSetParameters(g_effect[E_PUSH], &e, DIEP_DURATION | DIEP_GAIN | DIEP_TYPESPECIFICPARAMS | DIEP_START);
+    log_answer(E_PUSH, hr);
+    return SUCCEEDED(hr);
+}
+
+static bool direct_wanted(void)
+{
+    char ini[MAX_PATH], v[32] = "";
+    if (shim_settings_path(ini, sizeof ini)) GetPrivateProfileStringA("Wheel", "ForceStyle", "auto", v, sizeof v, ini);
+    DIPROPDWORD id; id.diph.dwSize = sizeof id; id.diph.dwHeaderSize = sizeof id.diph;
+    id.diph.dwObj = 0; id.diph.dwHow = DIPH_DEVICE; id.dwData = 0;
+    ((LPDIRECTINPUTDEVICE8A)g_device)->GetProperty(DIPROP_VIDPID, &id.diph);
+    DWORD vid = LOWORD(id.dwData), pid = HIWORD(id.dwData);
+    bool g920 = vid == 0x046D && (pid == 0xC262 || pid == 0xC26D || pid == 0xC26E);
+    bool on = _stricmp(v, "direct") == 0 || (_stricmp(v, "arcade") != 0 && g920);
+    shim_log("force feedback: style %s (wheel %04lx:%04lx, ForceStyle = %s)", on ? "direct" : "arcade", vid, pid, v[0] ? v : "auto");
+    return on;
 }
 
 static bool hook_slot(void* object, int slot, void* hook, void** orig)
@@ -93,7 +213,7 @@ static void attach(void)
     s_done = s_steering = true;
     const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
     DWORD stamp = nt->FileHeader.TimeDateStamp;
-    if (stamp != kStampRacing && stamp != kStampTeam) {
+    if (stamp != kStampRacing && stamp != kStampTeam && stamp != kStamp15) {
         shim_log("force feedback: unknown Steering.dll (%08lX) - the wheel's answers are not logged", stamp);
         return;
     }
@@ -112,9 +232,18 @@ static void attach(void)
              g_effect[E_SPRING] ? "ok" : "MISSING", g_effect[E_DAMPER] ? "ok" : "MISSING",
              g_effect[E_SINE_A] ? "ok" : "MISSING", g_effect[E_SINE_B] ? "ok" : "MISSING",
              *(void**)(o + OFS_CONSTANT) ? "ok" : "MISSING");
+    g_effect[E_PUSH] = *(void**)(o + OFS_CONSTANT);
     hook_slot(g_device, 7, (void*)hook_Acquire, (void**)&g_realAcquire);
     for (int i = 0; i < E_COUNT; ++i)
-        if (g_effect[i]) { hook_slot(g_effect[i], 6, (void*)hook_SetParameters, (void**)&g_realSetParameters); break; }
+        if (g_effect[i]) {
+            hook_slot(g_effect[i], 6, (void*)hook_SetParameters, (void**)&g_realSetParameters);
+            hook_slot(g_effect[i], 8, (void*)hook_Stop, (void**)&g_realStop);
+            break;
+        }
+    if (!g_realAcquire || !g_realSetParameters) return;
+    g_direct = direct_wanted();
+    // Steering.dll took the wheel when it opened it. If it holds it, this changes nothing.
+    if (g_direct && SUCCEEDED(hook_Acquire(g_device))) start_wheel();
 }
 
 // ---------------------------------------------------------------- collision jolts
@@ -126,6 +255,7 @@ struct Jolt {
     bool active; double until;   // a jolt is playing
     double gap;                  // no new jolt before this time
     int  outValue, outCentre;    // what is playing
+    int  push;                   // the same jolt as one push, percent of full torque
 };
 enum JoltAct { J_FORWARD, J_SWALLOW, J_SEND };   // J_SEND: play outValue / outCentre
 
@@ -137,6 +267,7 @@ static JoltAct jolt_start(Jolt& j, double now)
     if (v <= 0) return J_SWALLOW;
     j.active = true; j.until = now + j.hold;
     j.outValue = v; j.outCentre = cap100(j.centre * 100 / j.ramp);
+    j.push = cap100(j.value * 2 * j.force / 100 * j.centre / j.ramp);
     return J_SEND;
 }
 
@@ -208,9 +339,14 @@ bool ffb_filter(const int* msg, FfbSend send)
     else if (id == 0x1D) act = jolt_spring(j, msg[2], msg[3] ? *(const int*)msg[3] : 0, now_ms());
     else if (id == 1) { if (jolt_tick(j, now_ms()) != J_SEND) return false; act = J_SEND; }
     if (act == J_SEND) {
+        static int s_lines = 0;
+        // the spring keeps playing under a push
+        if (g_direct && j.outCentre && push(-j.push, j.hold)) {
+            if (s_lines++ < 60) shim_log("force feedback: played push %d %%, %d ms", j.push, j.hold);
+            return id != 1;
+        }
         int centre = j.outCentre, m[8] = { 5, 0x1D, j.outValue, (int)(INT_PTR)&centre, 0, 0, 0, 0 };
         send(m);
-        static int s_lines = 0;
         if (s_lines++ < 60) shim_log("force feedback: played spring %d, centre %d", j.outValue, centre);
     }
     return act != J_FORWARD && id != 1;                      // the frame message always goes on

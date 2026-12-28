@@ -20,14 +20,14 @@ Every finding with its explanation: [findings/](findings/README.md). Every chang
 |---|---|
 | `Install.bat`, `Install-NASCAR.ps1` | The start. Asks which game and runs its installer. |
 | `Install-NASCAR-GVR-Portable.ps1` | The NASCAR Racing (v1.1) installer. |
-| `Install-NASCAR-Team-Racing-Portable.ps1` | The NASCAR Team Racing (2.0.2) installer. |
+| `Install-NASCAR-Team-Racing-Portable.ps1` | The NASCAR Team Racing (2.0.2) installer. With `-Edition 1.5` it installs NASCAR Racing 1.5, whose menus run on the same player. |
 | `Patches\` | Byte patches for the original files. Each one is checked before writing. |
-| `Deploy\`, `Deploy-2.0.2\` | The SQLite database layer and the prepared `game.db`, per game. |
+| `Deploy\`, `Deploy-1.5\`, `Deploy-2.0.2\` | The SQLite database layer and the prepared `game.db`, per game. |
 | `Deploy\DDrawCompat\` | DDrawCompat v0.7.2 (0BSD), a Direct3D 7 helper for the menus. |
 | `src\` | Source of the DLLs and the launcher. |
 | `Tools\` | The disc extractor (`unshield.exe`) and research tools. |
 | `Dependencies\` | Microsoft's .NET 1.1 and SP1 packages, unpacked into the game folder at install time. DXVK. |
-| `relay\` | The relay server for internet multiplayer. One Python file, Docker optional. |
+| `relay\` | The relay server for internet multiplayer. One Python file. It runs on Windows, Linux or Docker. |
 | `docs\findings\` | Technical findings. |
 
 ## Source
@@ -72,7 +72,7 @@ Players do not need these. They are for testing and support. Run them from an Ad
 
 | Option | What it does |
 |---|---|
-| `-Game 1.1` or `-Game 2.0` | Skips the game question. |
+| `-Game 1.1`, `-Game 1.5` or `-Game 2.0` | Skips the game question. |
 | `-InstallRoot D:\Games\NASCAR` | The install folder. Otherwise the installer asks. |
 | `-DiscPath E:\` | Where the disc is. Otherwise the installer asks. |
 | `-Width 1920 -Height 1080` | The screen size. |

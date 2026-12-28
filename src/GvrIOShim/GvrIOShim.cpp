@@ -224,6 +224,8 @@ static void patch_dongle_gate(void)
     char exe[MAX_PATH] = { 0 };
     GetModuleFileNameA(NULL, exe, MAX_PATH);
     bool v202 = false;   // set on the signature-scanned (non-v1.1) path
+    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)((const BYTE*)host + ((const IMAGE_DOS_HEADER*)host)->e_lfanew);
+    bool is15 = nt->FileHeader.TimeDateStamp == 0x48B849A6;      // the 1.5 disc's race wants version "1.5"
 
     if (memcmp(fn, kDongleFnSig, sizeof(kDongleFnSig)) != 0) {
         // Not v1.1 at the known address. Find the gate by signature so other builds still
@@ -261,7 +263,7 @@ static void patch_dongle_gate(void)
     stub[n++]=0xC6; stub[n++]=0x00; stub[n++]=0x01;                                 // mov byte[eax],1 ; present
     stub[n++]=0xC7; stub[n++]=0x40; stub[n++]=0x01; stub[n++]='N'; stub[n++]='A'; stub[n++]='S'; stub[n++]='C'; // [eax+1]="NASC"
     stub[n++]=0xC7; stub[n++]=0x40; stub[n++]=0x05; stub[n++]='A'; stub[n++]='R'; stub[n++]=0x00; stub[n++]=0x00; // [eax+5]="AR\0\0"
-    if (v202) { stub[n++]=0xC7; stub[n++]=0x40; stub[n++]=0x08; stub[n++]='2'; stub[n++]='.'; stub[n++]='0'; stub[n++]=0x00; } // [eax+8]="2.0\0"
+    if (v202) { stub[n++]=0xC7; stub[n++]=0x40; stub[n++]=0x08; stub[n++]=is15?'1':'2'; stub[n++]='.'; stub[n++]=is15?'5':'0'; stub[n++]=0x00; } // [eax+8]="2.0\0" (v1.5 disc: "1.5\0")
     stub[n++]=0xB8; stub[n++]=0x01; stub[n++]=0x00; stub[n++]=0x00; stub[n++]=0x00; // mov eax,1 ; success
     stub[n++]=0xC3;                                                                 // ret
     int fail=n; stub[n++]=0x33; stub[n++]=0xC0; stub[n++]=0xC3;                     // fail: xor eax,eax ; ret
@@ -277,7 +279,7 @@ static void patch_dongle_gate(void)
     FlushInstructionCache(GetCurrentProcess(), fn, n);
 
     logf("dongle gate stubbed: %d bytes at %p, record at %p%s (host base %p, '%s')",
-         n, fn, record, v202 ? ", version=\"2.0\"" : "", host, exe);
+         n, fn, record, v202 ? (is15 ? ", version=\"1.5\"" : ", version=\"2.0\"") : "", host, exe);
 }
 
 // ------------------------------------------------- display-mode size limit
@@ -343,13 +345,22 @@ static void patch_mode_limit(void)
 // (0x482BD5: slot = owner+0xA80 or +0x10CC (byte owner+0xC8) + 0xE8 + id*0x14; if the
 // handle is set, ebx/esi = handle pair, call 0x4A73F0, clear the active byte at
 // owner + (id*9+0x34)*4). Original bytes verified first; GVRIOSHIM_NO_HORN_PATCH=1 skips.
-static const DWORD kHornSite = 0x004DA348;
-static const BYTE  kHornSiteBytes[10] = { 0x8A, 0x0D, 0x6A, 0xA6, 0x91, 0x00, 0x84, 0xC9, 0x74, 0x17 };
+// 1.5 and 2.0.2 hold the same code and the same vehicle layout at other addresses (compared instruction
+// by instruction, 2026-12-28), so one stub serves all three.
+struct HornBuild { DWORD site, flag, play, stop; const char* name; };
+static const HornBuild kHorn[] = {
+    { 0x004DA348, 0x0091A66A, 0x004F7710, 0x004A73F0, "1.1" },
+    { 0x004D7D30, 0x00913CA2, 0x004F3DA0, 0x004A7A90, "1.5" },
+    { 0x004DAA20, 0x00AB664A, 0x004F68D0, 0x004A9D00, "2.0.2" },
+};
+static DWORD g_hornFlag, g_hornPlay, g_hornStop, g_hornBack;
+static volatile LONG g_hornStops = 0;              // how often the stub stopped a horn, for the log
 
 static __declspec(naked) void horn_stub(void)
 {
     __asm {
-        cmp  byte ptr ds:[0x0091A66A], 0
+        mov  ecx, g_hornFlag
+        cmp  byte ptr [ecx], 0
         jne  play
         cmp  byte ptr [eax + 0x964], 0      ; sound 61 not active -> nothing to stop
         je   done
@@ -366,26 +377,23 @@ static __declspec(naked) void horn_stub(void)
         test ebx, ebx
         je   restore
         mov  esi, dword ptr [edx + 0x5B0]
-        mov  ecx, 0x004A73F0
-        call ecx
+        call g_hornStop
         mov  byte ptr [edi + 0x964], 0
+        inc  g_hornStops
     restore:
         pop  edi
         pop  esi
         pop  ebx
     done:
-        mov  ecx, 0x004DA369
-        jmp  ecx
+        jmp  g_hornBack
     play:                                   ; the original code
         push 0x3F800000
         push 0x3F800000
         push 0x3D
         push eax
         mov  eax, 1
-        mov  ecx, 0x004F7710
-        call ecx
-        mov  ecx, 0x004DA369
-        jmp  ecx
+        call g_hornPlay
+        jmp  g_hornBack
     }
 }
 
@@ -511,22 +519,33 @@ static void block_pc_restart(void)
 static void patch_horn_stop(void)
 {
     if (GetEnvironmentVariableA("GVRIOSHIM_NO_HORN_PATCH", NULL, 0) > 0) return;
-    BYTE* site = (BYTE*)(ULONG_PTR)kHornSite;
     if ((BYTE*)GetModuleHandleA(NULL) != (BYTE*)0x00400000) return;
-    __try {
-        if (memcmp(site, kHornSiteBytes, sizeof kHornSiteBytes) != 0) {
-            logf("horn patch: bytes differ at %p - not the race, NOT patching", site);
-            return;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
-    BYTE patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
-    *(DWORD*)(patch + 1) = (DWORD)(ULONG_PTR)horn_stub - (kHornSite + 5);
-    DWORD old = 0;
-    if (!VirtualProtect(site, sizeof patch, PAGE_EXECUTE_READWRITE, &old)) return;
-    memcpy(site, patch, sizeof patch);
-    VirtualProtect(site, sizeof patch, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), site, sizeof patch);
-    logf("horn patch: NOS horn now stops on release (%p)", site);
+    for (int i = 0; i < (int)(sizeof kHorn / sizeof kHorn[0]); ++i) {
+        const HornBuild& h = kHorn[i];
+        BYTE* site = (BYTE*)(ULONG_PTR)h.site;
+        // mov cl,[flag] / test cl,cl / je +17 / ... push 3Dh / push eax / mov eax,1 / call play
+        BYTE want[33] = { 0x8A,0x0D,0,0,0,0, 0x84,0xC9, 0x74,0x17, 0x68,0,0,0x80,0x3F, 0x68,0,0,0x80,0x3F,
+                          0x6A,0x3D, 0x50, 0xB8,1,0,0,0, 0xE8,0,0,0,0 };
+        memcpy(want + 2, &h.flag, 4);
+        DWORD rel = h.play - (h.site + sizeof want);
+        memcpy(want + 29, &rel, 4);
+        static const BYTE stopHead[] = { 0x57, 0x8B,0xBB,0x08,0x02,0x00,0x00, 0x85,0xFF, 0x74,0x46 };
+        __try {
+            if (memcmp(site, want, sizeof want) != 0 ||
+                memcmp((BYTE*)(ULONG_PTR)h.stop, stopHead, sizeof stopHead) != 0) continue;
+        } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        g_hornFlag = h.flag; g_hornPlay = h.play; g_hornStop = h.stop; g_hornBack = h.site + sizeof want;
+        BYTE patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        *(DWORD*)(patch + 1) = (DWORD)(ULONG_PTR)horn_stub - (h.site + 5);
+        DWORD old = 0;
+        if (!VirtualProtect(site, sizeof patch, PAGE_EXECUTE_READWRITE, &old)) return;
+        memcpy(site, patch, sizeof patch);
+        VirtualProtect(site, sizeof patch, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site, sizeof patch);
+        logf("horn patch: the horn stops on release (%s race, %p)", h.name, site);
+        return;
+    }
+    logf("horn patch: no known race build - NOT patching");
 }
 
 // 2.0.2 race (NASCAR_GVR.exe, link stamp 0x4C7EC23F): its music manager (0x4AACD0) turns a
@@ -952,6 +971,7 @@ void* Gvr::Zeus::GvrIO::GvrIOMessageSend(Gvr::Zeus::GvrIO::sMessage* msg)
         if (InterlockedExchange(w, 1) == 0) logf("msg 0x%X needs the IO board object (none) - answering NULL", id);
         return 0;
     }
+    if (g_isShell) taming_hook_music();
     if (g_isShell && id == 0x1F) InterlockedExchange(&g_selFF, ((int*)msg)[2]);
     if (g_isShell && g_amCb && id >= 0x0F && id <= 0x14 && oemFn) {
         // Decided at the first selection message; while the OEM owns it, a PC wheel or pedal box
@@ -999,6 +1019,8 @@ void* Gvr::Zeus::GvrIO::GvrIOMessageSend(Gvr::Zeus::GvrIO::sMessage* msg)
         // place of its keyboard input - see GvrIOPad.cpp.
         if (id == 5 && ((int*)msg)[0] == 1 && oemFn) {
             static int s_raceAxis[3];
+            static LONG s_horns = 0;
+            if (g_hornStops != s_horns) { s_horns = g_hornStops; if (s_horns <= 20) logf("horn: stopped on release (%ld)", s_horns); }
             int axis = ((int*)msg)[2], v = 0;
             // With no real wheel and pedals the answer is the controller, or 0 (= the race's
             // own keyboard input). 1.1's OEM answered 0 there anyway; 2.0.2 also loads the
@@ -1055,6 +1077,19 @@ void* Gvr::Zeus::GvrIO::GvrIOMessageSend(Gvr::Zeus::GvrIO::sMessage* msg)
         _snprintf(b, sizeof b, "GvrIOShim: IO board msg 0x%X -> OEM %d%s\n", id, got, fake ? " -> reporting 3" : "");
         OutputDebugStringA(b); logf("%s", b);
         if (fake) r = &s_board[id == 0x2F ? 0 : 1];
+    }
+    // The 1.5 menus also want the board's name (0x60, text) to be "GvrIOmini" and its product
+    // number (0x6F) not 0. Answered only when there is no board at all (no major version).
+    if ((id == 0x60 || id == 0x6F) && oemFn && GetEnvironmentVariableA("GVRIOSHIM_NO_IOBOARD", NULL, 0) == 0) {
+        int copy[8]; memcpy(copy, msg, sizeof copy); copy[1] = 0x2F;
+        void* major = oemFn((sMessage*)copy);
+        if (!major || *(int*)major <= 0) {
+            static char s_name[] = "GvrIOmini";
+            static int s_product = 1;
+            static LONG s_logged = 0;
+            if (!InterlockedExchange(&s_logged, 1)) logf("no IO board: its name is answered as %s", s_name);
+            r = id == 0x60 ? (void*)s_name : (void*)&s_product;
+        }
     }
     // Pedal/steering calibration: Shell.am shows "Calibrate the accelerator and brake"
     // when AxisMaxY-AxisMinY < 40 or AxisMaxZ-AxisMinZ < 40. Axis min = msg 0x39, max =

@@ -1,7 +1,8 @@
 <#
   Install-NASCAR-GVR-Portable.ps1
 
-  Installs GlobalVR "NASCAR Team Racing" (the 2.0.2 disc) into a SINGLE user-chosen folder,
+  Installs GlobalVR "NASCAR Team Racing" (the 2.0.2 disc) or, with -Edition 1.5, the 1.5 disc
+  (its menus run on the same player program) into a SINGLE user-chosen folder,
   with the GVR folders nested inside it, running on SQLite.
 
   Layout produced (for install root <ROOT>):
@@ -20,6 +21,7 @@
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet("2.0.2", "1.5")][string]$Edition = "2.0.2",
     [string]$InstallRoot = "",
     [string]$DiscPath = "",
     [string]$SourceRoot = "",
@@ -51,7 +53,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Version = "2026-11-23-teamracing-portable-1.12" # 1.12: release v1.2.3 - coin mode for home-built cabinets, race text scaling no longer stops the race when Windows lacks a race font. 1.11: release v1.2.2 - menu texture editor Tools\GvrMenuTextures.exe (replacements in Shell\Mods, backed up with the player data). 1.10: release v1.2.2-beta.5 - menus loader glu32.dll (no injection), DDrawCompat helper installed switched off, install-folder check, uninstall removes the graphics-chip choices. 1.9: release v1.2.2-beta.4 - nascar_settings.ini in a clearer layout (one note per setting); an update rewrites the player's file in it and keeps every value (Rebuild-Settings). multiplayer (beta): [Multiplayer] Mode=host/join goes straight into a race through an internet relay server or on the same network (rebuilt NascarLaunch.exe; the arcade lobby is NASCAR Racing only for now). [Graphics] AITextureSize defaults to 0 (no size limit for computer cars' paint: the disc's paints are 512 anyway, and a custom paint without mipmaps can no longer crash the race); a settings file still holding beta.3's default 512 under beta.3's comment is switched to 0 once (Update-OldDefaults), a value the player chose is kept. 1.8: release v1.2.2-beta.3 - safe start: before the menus load anything the GvrIO shim prepares COM (one round trip) and starts the install's .NET 1.1 itself on a clean thread ([Launcher] SafeStart, on by default; replaces beta.2's ComWarmUp, a leftover ComWarmUp line does nothing); MOZA R3 bundle steering (a wheel-and-pedals device is no longer taken for a pedal box) (rebuilt GvrIO.dll). 1.7: release v1.2.2-beta.2 - ATTEMPT against a menus start-up freeze (no window) seen on one PC: a menus library starts .NET inside Windows' DLL-loading lock and a COM call waited there; the GvrIO shim now runs one COM round trip first ([Launcher] ComWarmUp, on by default; not yet confirmed on that PC); freeze capture names the owner of Windows' DLL-loading lock and records deeper stacks (rebuilt GvrIO.dll, NascarLaunch.exe). 1.6: shortcut and Programs and Features show the NASCAR Team Racing logo (NASCAR_Team_Racing.ico); Kevin Harvick (#29) playable again - the disc removed him (driver select skipped him, the operator Drivers page locked him to "Disable", high scores showed car 29 as 100, his race car file was a fantasy AI car with a GlobalVR #53 paint): scene patches in the byte-patch table, 29.veh set back to #29 Kevin Harvick, his Shell-Pennzoil race paint rebuilt from the menus' own picture of his car (Restore-HarvickCar). 1.5: release v1.2.1 - an existing install is found and offered for update (Programs and Features entry, shortcuts, usual folders); each install gets a Programs and Features entry with a working Uninstall (asks first, keeps the player data in Documents; uninstaller copy in <install>\Setup); the script asks Windows for administrator rights itself; the one-file NASCAR-GVR-<version>-Setup.exe runs it. .NET 1.1 is no longer installed into Windows: the installer unpacks .NET 1.1 SP1 into <install>\Runtime (and its libraries next to AMPlayer.exe), run-tests it there, and NascarLaunch.exe starts the menus on that private copy (rebuilt NascarLaunch.exe). Fixes clean PCs where the SP1 package could not even unpack (it needs an older .NET to run) and PCs whose Windows .NET 1.1 was damaged; -RepairDotNet now unpacks the private copy again. The Windows event source GVR takes its messages from the private copy. 1.4: release v1.2.1-beta.4 - shared launcher / shim: DirectX 7 report and the menus' own renderer verdict in the log with [Debug] Log=true (rebuilt NascarLaunch.exe, GvrIO.dll). 1.3: release v1.2.1-beta.3 - registers the Windows event source GVR (Application log): without it the menus went black at start-up on every PC that never had it (.NET 1.1 tried to create the source, which needs administrator rights; NASCAR_INITIALIZE_SHELL threw). Launcher warns when the source is missing (rebuilt NascarLaunch.exe). 1.2: release v1.2.1-beta.2 - with [Debug] Log=true the menus' script errors and exceptions go to LOG\aklog-AMPlayer.log (rebuilt AKLogShim.dll), plus the shared diagnostics of 4.18 (debug output, race traces, Windows crash records, overlay DLLs, the GPU the menus draw with), so one player log shows why the menus fail. 1.1: release v1.2.1-beta.1 - menus pick OpenGL or Direct3D by testing OpenGL at every start ([Display] Renderer = auto; no picture before on PCs with only software OpenGL), OpenGL no longer greyed out on drivers listing only newer extension names, AKLogShim answers only this front end (NASCAR Racing 1.1 on the same PC loaded it), plus the shared controller and shutdown fixes of 4.17 (rebuilt GvrIO.dll, NascarLaunch.exe, AKLogShim.dll). 1.0: first release, in v1.2.0 (one zip with NASCAR Racing - Install.bat asks which game); everything of 0.1-beta and 0.2-beta below. 0.2-beta: start-up ~9 s instead of ~23 s (Shell.am 15 s IO-board wait -> 0.5 s, as in 1.1); runs on any Windows region format (the shell parses US dates; it now runs as en-US - crashed or hung on day/month Windows), the game can never restart the PC (the cabinet's nightly restart prompt is off and shutdown.exe / restart calls are blocked), database password no longer written to the log, region format in the launcher log, race accepts display modes up to 16384 pixels (5120x1440 was blurry), shipped game.db with empty play statistics, steering wheels with pedals, a gear shifter, a separate rim or button boxes on their own USB cables, set up automatically (pedals and shifter type learned from use, PC pedals calibrated on the arcade's own screen and saved in nascar_calibration.ini (kept as player data), force feedback on joystick-type bases; [Wheel] overrides; controls: line in the log). 0.1-beta: first NASCAR Team Racing (2.0.2) package - cabinet shell + race, Xbox/PS pad + wheel, SQLite, byte-patched plug-ins/scenes, AKLogShim COM stub, OpenGL renderer (alt-tab safe); installs to NASCAR_GVR_2.0 alongside the 1.1 edition. (The 4.x history below is the shared installer's 1.1 line.) 4.14: release v1.1.0 - wheel pedals set up automatically by model (rebuilt GvrIO.dll), SwapPedals setting, Car keeps a leading zero (rebuilt NascarLaunch.exe). 4.13: player data (leaderboards/stats db, settings, race saves) backed up before every install/update and kept by -ForceOverwrite (only -ResetData resets it); uninstall keeps a copy in Documents. 4.12: .NET 1.1 must pass a run test (else removed + reinstalled clean, -RepairDotNet forces it); no temp folder from an earlier run is reused (disc extraction, .NET images); unpacked disc checked complete. 4.11: install identity (gvr-install.ini) + update mode (no disc, settings merge); never installs into / updates / removes a folder holding anything else. 4.10: no CLR crash dialog can stall the .NET 1.1 install (regsvcs.exe on Win10). 4.9: release guard - stops before installing when any file of the release zip is missing (antivirus), no plain-shell fallback, launcher required; series default 2005NEXTEL. 4.8: launcher keeps the race above the shell's "Please Wait" overlay in borderless (rebuilt NascarLaunch.exe). 4.7: byte-patch stage logs each file + fails loudly on a non-v1.1 disc; verification logs every required file one by one
+$Version = "2026-12-28-teamracing-portable-1.14" # 1.14: release v1.2.4-beta.2 - installs the 1.5 disc too (-Edition 1.5), force feedback style for the Logitech G920 ([Wheel] ForceStyle), menu music, horn stops on release. 1.13: release v1.2.4-beta.1 - Logitech G920 gears and pedals, stronger collision knocks on PC wheels ([Wheel] CollisionForce, CollisionTime). 1.12: release v1.2.3 - coin mode for home-built cabinets, race text scaling no longer stops the race when Windows lacks a race font. 1.11: release v1.2.2 - menu texture editor Tools\GvrMenuTextures.exe (replacements in Shell\Mods, backed up with the player data). 1.10: release v1.2.2-beta.5 - menus loader glu32.dll (no injection), DDrawCompat helper installed switched off, install-folder check, uninstall removes the graphics-chip choices. 1.9: release v1.2.2-beta.4 - nascar_settings.ini in a clearer layout (one note per setting); an update rewrites the player's file in it and keeps every value (Rebuild-Settings). multiplayer (beta): [Multiplayer] Mode=host/join goes straight into a race through an internet relay server or on the same network (rebuilt NascarLaunch.exe; the arcade lobby is NASCAR Racing only for now). [Graphics] AITextureSize defaults to 0 (no size limit for computer cars' paint: the disc's paints are 512 anyway, and a custom paint without mipmaps can no longer crash the race); a settings file still holding beta.3's default 512 under beta.3's comment is switched to 0 once (Update-OldDefaults), a value the player chose is kept. 1.8: release v1.2.2-beta.3 - safe start: before the menus load anything the GvrIO shim prepares COM (one round trip) and starts the install's .NET 1.1 itself on a clean thread ([Launcher] SafeStart, on by default; replaces beta.2's ComWarmUp, a leftover ComWarmUp line does nothing); MOZA R3 bundle steering (a wheel-and-pedals device is no longer taken for a pedal box) (rebuilt GvrIO.dll). 1.7: release v1.2.2-beta.2 - ATTEMPT against a menus start-up freeze (no window) seen on one PC: a menus library starts .NET inside Windows' DLL-loading lock and a COM call waited there; the GvrIO shim now runs one COM round trip first ([Launcher] ComWarmUp, on by default; not yet confirmed on that PC); freeze capture names the owner of Windows' DLL-loading lock and records deeper stacks (rebuilt GvrIO.dll, NascarLaunch.exe). 1.6: shortcut and Programs and Features show the NASCAR Team Racing logo (NASCAR_Team_Racing.ico); Kevin Harvick (#29) playable again - the disc removed him (driver select skipped him, the operator Drivers page locked him to "Disable", high scores showed car 29 as 100, his race car file was a fantasy AI car with a GlobalVR #53 paint): scene patches in the byte-patch table, 29.veh set back to #29 Kevin Harvick, his Shell-Pennzoil race paint rebuilt from the menus' own picture of his car (Restore-HarvickCar). 1.5: release v1.2.1 - an existing install is found and offered for update (Programs and Features entry, shortcuts, usual folders); each install gets a Programs and Features entry with a working Uninstall (asks first, keeps the player data in Documents; uninstaller copy in <install>\Setup); the script asks Windows for administrator rights itself; the one-file NASCAR-GVR-<version>-Setup.exe runs it. .NET 1.1 is no longer installed into Windows: the installer unpacks .NET 1.1 SP1 into <install>\Runtime (and its libraries next to AMPlayer.exe), run-tests it there, and NascarLaunch.exe starts the menus on that private copy (rebuilt NascarLaunch.exe). Fixes clean PCs where the SP1 package could not even unpack (it needs an older .NET to run) and PCs whose Windows .NET 1.1 was damaged; -RepairDotNet now unpacks the private copy again. The Windows event source GVR takes its messages from the private copy. 1.4: release v1.2.1-beta.4 - shared launcher / shim: DirectX 7 report and the menus' own renderer verdict in the log with [Debug] Log=true (rebuilt NascarLaunch.exe, GvrIO.dll). 1.3: release v1.2.1-beta.3 - registers the Windows event source GVR (Application log): without it the menus went black at start-up on every PC that never had it (.NET 1.1 tried to create the source, which needs administrator rights; NASCAR_INITIALIZE_SHELL threw). Launcher warns when the source is missing (rebuilt NascarLaunch.exe). 1.2: release v1.2.1-beta.2 - with [Debug] Log=true the menus' script errors and exceptions go to LOG\aklog-AMPlayer.log (rebuilt AKLogShim.dll), plus the shared diagnostics of 4.18 (debug output, race traces, Windows crash records, overlay DLLs, the GPU the menus draw with), so one player log shows why the menus fail. 1.1: release v1.2.1-beta.1 - menus pick OpenGL or Direct3D by testing OpenGL at every start ([Display] Renderer = auto; no picture before on PCs with only software OpenGL), OpenGL no longer greyed out on drivers listing only newer extension names, AKLogShim answers only this front end (NASCAR Racing 1.1 on the same PC loaded it), plus the shared controller and shutdown fixes of 4.17 (rebuilt GvrIO.dll, NascarLaunch.exe, AKLogShim.dll). 1.0: first release, in v1.2.0 (one zip with NASCAR Racing - Install.bat asks which game); everything of 0.1-beta and 0.2-beta below. 0.2-beta: start-up ~9 s instead of ~23 s (Shell.am 15 s IO-board wait -> 0.5 s, as in 1.1); runs on any Windows region format (the shell parses US dates; it now runs as en-US - crashed or hung on day/month Windows), the game can never restart the PC (the cabinet's nightly restart prompt is off and shutdown.exe / restart calls are blocked), database password no longer written to the log, region format in the launcher log, race accepts display modes up to 16384 pixels (5120x1440 was blurry), shipped game.db with empty play statistics, steering wheels with pedals, a gear shifter, a separate rim or button boxes on their own USB cables, set up automatically (pedals and shifter type learned from use, PC pedals calibrated on the arcade's own screen and saved in nascar_calibration.ini (kept as player data), force feedback on joystick-type bases; [Wheel] overrides; controls: line in the log). 0.1-beta: first NASCAR Team Racing (2.0.2) package - cabinet shell + race, Xbox/PS pad + wheel, SQLite, byte-patched plug-ins/scenes, AKLogShim COM stub, OpenGL renderer (alt-tab safe); installs to NASCAR_GVR_2.0 alongside the 1.1 edition. (The 4.x history below is the shared installer's 1.1 line.) 4.14: release v1.1.0 - wheel pedals set up automatically by model (rebuilt GvrIO.dll), SwapPedals setting, Car keeps a leading zero (rebuilt NascarLaunch.exe). 4.13: player data (leaderboards/stats db, settings, race saves) backed up before every install/update and kept by -ForceOverwrite (only -ResetData resets it); uninstall keeps a copy in Documents. 4.12: .NET 1.1 must pass a run test (else removed + reinstalled clean, -RepairDotNet forces it); no temp folder from an earlier run is reused (disc extraction, .NET images); unpacked disc checked complete. 4.11: install identity (gvr-install.ini) + update mode (no disc, settings merge); never installs into / updates / removes a folder holding anything else. 4.10: no CLR crash dialog can stall the .NET 1.1 install (regsvcs.exe on Win10). 4.9: release guard - stops before installing when any file of the release zip is missing (antivirus), no plain-shell fallback, launcher required; series default 2005NEXTEL. 4.8: launcher keeps the race above the shell's "Please Wait" overlay in borderless (rebuilt NascarLaunch.exe). 4.7: byte-patch stage logs each file + fails loudly on a non-v1.1 disc; verification logs every required file one by one
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ([string]::IsNullOrEmpty($SourceRoot)) { $SourceRoot = $Root }
@@ -116,7 +118,7 @@ function Select-Folder($description, $startPath, [switch]$FromComputer) {
 function Show-Message($text, $icon = "Information") {
     if (!(Test-CanShowDialogs)) { return }
     $owner = New-DialogOwner
-    try { [void][System.Windows.Forms.MessageBox]::Show($owner, $text, "NASCAR Team Racing installer", "OK", $icon) }
+    try { [void][System.Windows.Forms.MessageBox]::Show($owner, $text, "$ShortcutName installer", "OK", $icon) }
     finally { $owner.Close() }
 }
 # can we create files there? (a mounted ISO / DVD drive is read-only - seen in a Windows 7 VM)
@@ -208,16 +210,31 @@ function Test-WritableFolder($p) {
 # installed into, updated or removed. Installs from before the marker existed (<= 1.0.8) are
 # recognised by the exact v1.1 game exe (we never modify it on disk) PLUS our launcher or settings.
 $Product = "NASCAR_GVR"
-$Edition = "2.0.2"
+# $Edition is a parameter: 2.0.2 (default) or 1.5.
 # This is the SEPARATE 2.0.2 "NASCAR Team Racing" installer. Its folder and shortcut names are
 # DISTINCT from the 1.1 "NASCAR Racing" edition so both install side by side without clashing.
 $FolderLeaf         = "NASCAR_GVR_2.0"       # created inside the folder/drive the player picks
 $ShortcutName       = "NASCAR Team Racing"   # the 1.1 edition uses "NASCAR Racing"
 $IconFile           = "NASCAR_Team_Racing.ico"   # shortcut + Programs and Features icon (copied into the install)
 $LegacyShortcutName = "NASCAR Team Racing"   # same as ShortcutName -> the migration block no-ops here
+$DiscText   = "NASCAR Team Racing 2.0.2"     # the disc as the player knows it
+$DiscBuild  = "2.0.2.068"
+$PatchTable = "Patches\nascar-202-bytepatches.txt"
+$GameDb     = "Deploy-2.0.2\game.db"
+$PlusBlob   = "NAS09cabinetXml.enc"          # the disc's name for the database connection file
+if ($Edition -eq "1.5") {
+    $FolderLeaf = "NASCAR_GVR_1.5"; $ShortcutName = "NASCAR Racing 1.5"; $LegacyShortcutName = $ShortcutName
+    $IconFile   = "NASCAR_Racing.ico"
+    $DiscText   = "NASCAR Racing 1.5"; $DiscBuild = "1.5.0.206"
+    $PatchTable = "Patches\nascar-15-bytepatches.txt"
+    $GameDb     = "Deploy-1.5\game.db"
+    $PlusBlob   = "NASCARcabinetXml.enc"
+}
 $MarkerName = "gvr-install.ini"
 $Exe11Sha256  = "4F61C7D63BD3C70AAB5FAEDFEE55C5587336E83F67ABC9A4C4637B2F66DDE482"   # v1.1 disc 050-0136-01
 $Exe202Sha256 = "316FD6E422CBDF746E41E73BD4D229342389CA8F1C9E5154D10916759E777355"   # 2.0.2.068 (Team Racing)
+$Exe15Sha256  = "D8A24434E71054E57F6C3A1C4EABD4C32A5933FFA7C7CABDC2F1E3FD2A2F796C"   # 1.5.0.206
+$ExeSha256    = if ($Edition -eq "1.5") { $Exe15Sha256 } else { $Exe202Sha256 }
 
 function Get-FileSha256($p) {   # PowerShell 2.0 has no Get-FileHash
     $fs = [IO.File]::OpenRead($p)
@@ -257,9 +274,10 @@ function Get-InstallKind($root) {
     $exe = Join-Path $root "Game\NASCAR_GVR.exe"
     if (Test-Path -LiteralPath $exe) {
         $h = Get-FileSha256 $exe
-        if ($h -eq $Exe202Sha256 -and $ourFile) { return "ours-legacy" }
+        if ($Edition -eq "2.0.2" -and $h -eq $Exe202Sha256 -and $ourFile) { return "ours-legacy" }
         if ($h -eq $Exe11Sha256) { return "other:NASCAR Racing 1.1" }
         if ($h -eq $Exe202Sha256) { return "other:a NASCAR Team Racing 2.0.2 copy that this installer did not make" }
+        if ($h -eq $Exe15Sha256) { return "other:a NASCAR Racing 1.5 copy that this installer did not make" }
         return "other:a different NASCAR_GVR.exe"
     }
     # a stopped earlier install: nothing but our own top-level names
@@ -389,7 +407,7 @@ function Register-Uninstall($root) {
         Publisher       = "NASCAR GVR project"
         InstallLocation = $root
         DisplayIcon     = (Join-Path $root $IconFile)
-        UninstallString = "`"$ps`" -NoProfile -STA -ExecutionPolicy Bypass -File `"$dst`" -Uninstall -ForceOverwrite -InstallRoot `"$root`""
+        UninstallString = "`"$ps`" -NoProfile -STA -ExecutionPolicy Bypass -File `"$dst`" -Edition $Edition -Uninstall -ForceOverwrite -InstallRoot `"$root`""
         URLInfoAbout    = "https://github.com/iGThomas/NASCAR_GVR"
         HelpLink        = "https://github.com/iGThomas/NASCAR_GVR/issues"
         Comments        = "Installer $Version"
@@ -650,11 +668,20 @@ function Resolve-Unshield {
 # by an interrupted install; checking only for NASCAR_GVR.exe let the next run reuse it and miss
 # the database files (2026-10-12: "GvrPlus payload source missing" -> NASCARcabinetXml.enc missing).
 $PayloadParts = @("NASCAR\Game\NASCAR_GVR.exe", "NASCAR\Shell\bin\AMPlayer.exe",
-                  "GVRPLUS\4\schema\NAS09cabinetXml.enc", "WINDOWS\system32")
+                  "GVRPLUS\4\schema\$PlusBlob", "WINDOWS\system32")
 function Get-MissingPayloadParts {
+    Assert-PayloadEdition                            # a different disc also lacks parts: name that first
     $m = @()
     foreach ($part in $PayloadParts) { if (!(Test-Path -LiteralPath (Join-Path $PayloadRoot $part))) { $m += $part } }
     return $m
+}
+
+# The menu programs of the 1.5 and 2.0.2 discs are the same files, so only the race program tells
+# the discs apart. The wrong one stops here, before anything is installed.
+function Assert-PayloadEdition {
+    $exe = Join-Path $PayloadRoot "NASCAR\Game\NASCAR_GVR.exe"
+    if (!(Test-Path -LiteralPath $exe) -or (Get-FileSha256 $exe) -eq $ExeSha256) { return }
+    Fail "This is not the $DiscText game disc (build $DiscBuild). Run Install.bat again and choose the game that is on your disc, or use another disc. Nothing was installed."
 }
 
 function Extract-Payload {
@@ -674,7 +701,7 @@ function Extract-Payload {
     if (Test-Path $fix) { & $fix -Root (Join-Path $PayloadRoot "NASCAR") | Out-Null }
     if (!(Test-Path -LiteralPath (Join-Path $PayloadRoot "NASCAR\Game\Options\Basic Settings"))) { Fail "could not restore the directory names after extraction" }
     $miss = @(Get-MissingPayloadParts)
-    if ($miss.Count) { Fail ("The game disc was not unpacked completely - missing: " + ($miss -join ", ") + ". Make sure the disc/ISO is the NASCAR Team Racing 2.0.2 game disc and readable, then run Install.bat again.") }
+    if ($miss.Count) { Fail ("The game disc was not unpacked completely - missing: " + ($miss -join ", ") + ". Make sure the disc/ISO is the $DiscText game disc and readable, then run Install.bat again.") }
 }
 
 # ===================== install steps ======================================
@@ -741,6 +768,11 @@ function Install-Payload($game, $shell, $gvr) {
 # The extractor now repairs this itself, so this is a safety net for payloads
 # unpacked before the fix; it is idempotent and cheap.
 function Fix-DirNames($game) {
+    # the car setup for Watkins Glen; earlier releases left this name with an underscore
+    $wg = Join-Path $game "Save\GvrSinglePlayer\Settings\2005 NEXTEL Cup\Watkins_Glen"
+    if (!$DryRun -and (Test-Path -LiteralPath $wg) -and !(Test-Path -LiteralPath ($wg -replace "Watkins_Glen$", "Watkins Glen"))) {
+        [IO.Directory]::Move($wg, ($wg -replace "Watkins_Glen$", "Watkins Glen")); Log "directory name restored: Watkins Glen"
+    }
     $probe = Join-Path $game "Options\Basic Settings"
     if (Test-Path -LiteralPath $probe) { Log "directory names already correct"; return }
 
@@ -985,14 +1017,14 @@ function Install-Sqlite($game, $shell, $plus, $dbPath) {
     if ($SkipSqlite) { Log "SQLite backend skipped (-SkipSqlite): the shell will expect SQL Server"; return }
     Log "--- SQLite database backend ---"
     $deploy = Join-Path $SourceRoot "Deploy-2.0.2"
-    foreach ($f in @("PLUSDE.dll", "GvrSqlite.dll", "sqlite3.dll", "game.db")) {
-        if (!(Test-Path (Join-Path $deploy $f))) {
+    foreach ($f in @("Deploy-2.0.2\PLUSDE.dll", "Deploy-2.0.2\GvrSqlite.dll", "Deploy-2.0.2\sqlite3.dll", $GameDb)) {
+        if (!(Test-Path (Join-Path $SourceRoot $f))) {
             Fail "SQLite backend not built: missing $f. Run Tools\Build-SqliteBackend.ps1 first."
         }
     }
 
     if (!$UpdateMode) {   # from the disc; in place already on update
-        if (!$DryRun -and !(Test-Path -LiteralPath (Join-Path $PayloadRoot "GVRPLUS"))) { Fail "The game disc's GVRPLUS folder (database files) was not unpacked - run Install.bat again with the 2.0.2 disc mounted." }
+        if (!$DryRun -and !(Test-Path -LiteralPath (Join-Path $PayloadRoot "GVRPLUS"))) { Fail "The game disc's GVRPLUS folder (database files) was not unpacked - run Install.bat again with the $DiscText disc mounted." }
         Copy-Contents (Join-Path $PayloadRoot "GVRPLUS") $plus "GvrPlus payload"
     }
 
@@ -1032,7 +1064,7 @@ function Install-Sqlite($game, $shell, $plus, $dbPath) {
     if ((Test-Path $dbPath) -and !$ResetData) {   # leaderboards, stats, operator settings - never reset by a reinstall
         Log "  existing database kept (leaderboards, stats, operator settings): $dbPath  (-ResetData resets it)"
     }
-    else { Copy-FileIfPresent (Join-Path $deploy "game.db") $dbPath "game.db" }
+    else { Copy-FileIfPresent (Join-Path $SourceRoot $GameDb) $dbPath "game.db" }
 
     # No machine-wide variable: NascarLaunch.exe hands the shell and the race THIS install's
     # game.db, and the provider can also derive it from the private PlusSchemaPath - so two
@@ -1061,7 +1093,7 @@ function Install-Sqlite($game, $shell, $plus, $dbPath) {
 #                                       the SendPacket calls to the missing link board removed
 function Apply-BytePatches($root) {
     if ($SkipShell) { return }
-    $table = Join-Path $SourceRoot "Patches\nascar-202-bytepatches.txt"
+    $table = Join-Path $SourceRoot $PatchTable
     if (!(Test-Path $table)) { Fail "patch table missing: $table" }
     Log "--- OEM file patches ---"
     $files = New-Object System.Collections.Specialized.OrderedDictionary; $cur = $null   # [ordered] needs PowerShell 3
@@ -1114,7 +1146,7 @@ function Apply-BytePatches($root) {
         if (!$isOem) {
             # Matches neither the OEM bytes nor our patched bytes: a different build of this file.
             # Log the first few offsets with expected-vs-found bytes so a support log pins the disc.
-            Warn ("  {0} : does not match the supported 2.0.2 build - left unpatched ({1} bytes)" -f $rel, $data.Length)
+            Warn ("  {0} : does not match the supported {2} build - left unpatched ({1} bytes)" -f $rel, $data.Length, $Edition)
             $shown = 0
             foreach ($p in $files[$rel]) {
                 if (!(Matches $data $p[0] (HexBytes $p[1]))) {
@@ -1124,7 +1156,7 @@ function Apply-BytePatches($root) {
             }
             [void]$unpatched.Add($rel); continue
         }
-        if ($DryRun) { Log "  $rel : OEM 2.0.2 ok - would patch ($($files[$rel].Count) change(s))"; continue }
+        if ($DryRun) { Log "  $rel : OEM $Edition ok - would patch ($($files[$rel].Count) change(s))"; continue }
         $bak = "$path.oem"
         if (!(Test-Path -LiteralPath $bak)) { [IO.File]::WriteAllBytes($bak, $data) }
         foreach ($p in $files[$rel]) { $b = HexBytes $p[2]; [Array]::Copy($b, 0, $data, $p[0], $b.Length) }
@@ -1144,15 +1176,13 @@ function Apply-BytePatches($root) {
     foreach ($c in $critical) { if (($unpatched -contains $c) -or ($missing -contains $c)) { $criticalBad += $c } }
     if ($criticalBad.Count -gt 0) {
         Warn "=============================================================="
-        Warn "This NASCAR game disc is NOT the supported 2.0.2 version."
-        Warn "Required file(s) did not match the expected 2.0.2 bytes:"
+        Warn "This NASCAR game disc is NOT the supported $Edition version."
+        Warn "Required file(s) did not match the expected $Edition bytes:"
         foreach ($c in $criticalBad) { Warn "    $c" }
-        Warn "This installer is for the NASCAR Team Racing 2.0.2 game disc"
-        Warn "(build 2.0.2.068, the one with data1.cab + data2.cab + data3.cab)."
-        Warn "The 1.1 'NASCAR Racing' disc is a DIFFERENT product - use the 1.1"
-        Warn "installer for that one. Get the 2.0.2 disc/ISO and reinstall."
+        Warn "This install is for the $DiscText game disc (build $DiscBuild)."
+        Warn "Run Install.bat again and choose the game that is on your disc."
         Warn "=============================================================="
-        Fail ("unsupported game disc: " + ($criticalBad -join ", ") + " did not match the supported 2.0.2 build (2.0.2.068). Use the 2.0.2 disc - see the README.")
+        Fail ("unsupported game disc: " + ($criticalBad -join ", ") + " did not match the supported build ($DiscBuild). Use the $DiscText disc - see the README.")
     }
 }
 
@@ -1296,6 +1326,7 @@ public static class GvrSkin {
 }
 '@
 function Restore-HarvickCar($game, $shell) {
+    if ($Edition -ne "2.0.2") { return }             # the 1.5 disc still has him
     $dir = Join-Path $game "GameData\Vehicles\2005 NEXTEL Cup\29"
     $veh = Join-Path $dir "29.veh"
     if (!(Test-Path -LiteralPath $veh)) { if (!$DryRun) { Warn "  29.veh not found - Kevin Harvick's car not restored" }; return }
@@ -1933,9 +1964,15 @@ function Invoke-Uninstall($root) {
         Remove-Reg "gvr\Plus\2.0\Cabinet"
         $akclsid = "HKLM:\Software\Classes\Wow6432Node\CLSID\{DE411D6F-2BDA-444C-AC87-9171BAFD9E99}"
         $akdll = $null; try { $akdll = (Get-ItemProperty -Path "$akclsid\InprocServer32" -ErrorAction Stop).'(default)' } catch {}
-        # only when it belongs to THIS install (another Team Racing install may use it)
+        # only when it belongs to THIS install; another install on this PC that needs it takes it over
+        $heir = $null
+        foreach ($k in @(Get-ChildItem $UninstallKeyViews -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "NASCAR_GVR_*" })) {
+            $loc = (Get-ItemProperty -Path $k.PSPath -ErrorAction SilentlyContinue).InstallLocation
+            if ($loc -and $loc.TrimEnd('\') -ine $root.TrimEnd('\') -and (Test-Path -LiteralPath (Join-Path $loc "Shell\bin\AKLogShim.dll"))) { $heir = Join-Path $loc "Shell\bin\AKLogShim.dll" }
+        }
         if (!$DryRun -and $akdll -and $akdll.StartsWith($root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            Remove-Item -Path $akclsid -Recurse -Force -ErrorAction SilentlyContinue; Log "  removed AKLog2 CLSID"
+            if ($heir) { New-ItemProperty -Path "$akclsid\InprocServer32" -Name "(default)" -Value $heir -PropertyType String -Force | Out-Null; Log "  AKLog2 CLSID now points to $heir" }
+            else { Remove-Item -Path $akclsid -Recurse -Force -ErrorAction SilentlyContinue; Log "  removed AKLog2 CLSID" }
         }
         if (!$DryRun) {
             [Environment]::SetEnvironmentVariable("GVRSQLITE_DB_NAS1", $null, "Machine")
@@ -1987,11 +2024,11 @@ if (!(Test-Admin)) {
 # KEEP IN SYNC with $files in Tools\Make-Release.ps1 (everything the installer reads).
 $ReleaseFiles = @(
     "Install.bat", "Install-NASCAR-Team-Racing-Portable.ps1", "Install-NASCAR.ps1",
-    "Patches\nascar-202-bytepatches.txt",
-    "Deploy-2.0.2\PLUSDE.dll", "Deploy-2.0.2\GvrSqlite.dll", "Deploy-2.0.2\sqlite3.dll", "Deploy-2.0.2\game.db", "Deploy-2.0.2\AKLogShim.dll",
+    $PatchTable, $GameDb,
+    "Deploy-2.0.2\PLUSDE.dll", "Deploy-2.0.2\GvrSqlite.dll", "Deploy-2.0.2\sqlite3.dll", "Deploy-2.0.2\AKLogShim.dll",
     "Tools\unshield.exe", "Tools\Fix-GvrDirNames.ps1", "Tools\Check-DotNet11.ps1",
     "src\GvrIOShim\build\GvrIO.dll",
-    "src\NascarLaunch\build\NascarLaunch.exe", "src\NascarLaunch\nascar_settings.ini", "src\NascarLaunch\NASCAR_Team_Racing.ico",
+    "src\NascarLaunch\build\NascarLaunch.exe", "src\NascarLaunch\nascar_settings.ini", "src\NascarLaunch\$IconFile",
     "src\GvrSqlite\GvrSqlite.cs",
     "Dependencies\DotNet11\dotnetfx.exe", "Dependencies\DotNet11\NDP1.1sp1-KB867460-X86.exe",
     "Dependencies\DXVK\d3d9.dll"
@@ -2040,7 +2077,7 @@ if ([string]::IsNullOrEmpty($InstallRoot) -and !$Uninstall) {
 
 if ([string]::IsNullOrEmpty($InstallRoot) -and (Test-CanShowDialogs)) {
     while ($true) {
-        $pick = Select-Folder "Where should NASCAR Team Racing be installed?`r`nPick a folder or drive (for example C:\Games) - a $FolderLeaf folder is created inside it." ""
+        $pick = Select-Folder "Where should $ShortcutName be installed?`r`nPick a folder or drive (for example C:\Games) - a $FolderLeaf folder is created inside it." ""
         if (!$pick) { Log "cancelled - nothing was installed"; exit 0 }
         $pick = $pick.TrimEnd("\")
         if ($pick -match '^[A-Za-z]:$') { $InstallRoot = "$pick\$FolderLeaf" }
@@ -2134,7 +2171,7 @@ if (!$UpdateMode -and !(Test-Path (Join-Path $PayloadRoot "NASCAR\Game\NASCAR_GV
     if ($cand) { Log "game disc found: $cand" }
     elseif (Test-CanShowDialogs) {
         while ($true) {
-            $pick = Select-Folder "Select the NASCAR Team Racing 2.0.2 game disc: the drive of the mounted ISO or disc (or a folder holding data1.cab)." "" -FromComputer
+            $pick = Select-Folder "Select the $DiscText game disc: the drive of the mounted ISO or disc (or a folder holding data1.cab)." "" -FromComputer
             if (!$pick) { Log "cancelled - nothing was installed"; exit 0 }
             $cand = $pick.TrimEnd("\"); if ($cand -match '^[A-Za-z]:$') { $cand += "\" }
             if (Test-Path (Join-Path $cand "data1.cab")) { break }
@@ -2144,7 +2181,7 @@ if (!$UpdateMode -and !(Test-Path (Join-Path $PayloadRoot "NASCAR\Game\NASCAR_GV
     else {
         while ($true) {
             Write-Host ""
-            Write-Host "Insert or mount the NASCAR Team Racing 2.0.2 game disc (the one with data1.cab)." -ForegroundColor Cyan
+            Write-Host "Insert or mount the $DiscText game disc (the one with data1.cab)." -ForegroundColor Cyan
             $DiscPath = Read-Host "Disc drive or folder (e.g. E:\)"
             $cand = $DiscPath.Trim().Trim('"').TrimEnd("\")
             if ($cand -match '^[A-Za-z]:$') { $cand += "\" }
@@ -2232,6 +2269,6 @@ Log "records the command line, the dongle result, every startup state and each F
 Log "============================================================"
 if (!$DryRun) {
     $nl = [Environment]::NewLine
-    $msg = "NASCAR Team Racing is " + $(if ($UpdateMode) { "updated" } else { "installed" }) + " in:" + $nl + $InstallRoot + $nl + $nl + "Start it with the $ShortcutName shortcut on your desktop." + $nl + "Settings: nascar_settings.ini in that folder."
+    $msg = "$ShortcutName is " + $(if ($UpdateMode) { "updated" } else { "installed" }) + " in:" + $nl + $InstallRoot + $nl + $nl + "Start it with the $ShortcutName shortcut on your desktop." + $nl + "Settings: nascar_settings.ini in that folder."
     Show-Message $msg
 }

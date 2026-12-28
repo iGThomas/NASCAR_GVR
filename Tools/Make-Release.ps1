@@ -30,6 +30,8 @@ $files = @(
     "Install-NASCAR-Team-Racing-Portable.ps1", "Patches\nascar-202-bytepatches.txt",
     "Deploy-2.0.2\PLUSDE.dll", "Deploy-2.0.2\GvrSqlite.dll", "Deploy-2.0.2\sqlite3.dll", "Deploy-2.0.2\game.db",
     "Deploy-2.0.2\AKLogShim.dll",
+    # NASCAR Racing 1.5 (1.5 disc): the Team Racing installer with -Edition 1.5, and its files above
+    "Patches\nascar-15-bytepatches.txt", "Deploy-1.5\game.db",
     # both
     "Tools\unshield.exe", "Tools\Fix-GvrDirNames.ps1", "Tools\Check-DotNet11.ps1",
     "src\GvrIOShim\build\GvrIO.dll",
@@ -64,8 +66,9 @@ foreach ($f in $files) {
 @"
 NASCAR GVR $Version - GlobalVR arcade NASCAR games on a normal Windows PC
 
-Installs either game (or both, side by side):
+Installs any of these games, side by side:
   NASCAR Racing       - needs the NASCAR v1.1 game disc (part 050-0136-01)
+  NASCAR Racing 1.5   - needs the NASCAR 1.5 game disc
   NASCAR Team Racing  - needs the NASCAR Team Racing 2.0.2 game disc
 
 1. Mount the game disc ISO (right-click it, Mount), or insert the disc.

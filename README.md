@@ -1,6 +1,6 @@
 # NASCAR GVR
 
-Play the GlobalVR arcade versions of **NASCAR Racing** (v1.1) and **NASCAR Team Racing** (2.0.2) on a normal Windows PC.
+Play the GlobalVR arcade versions of **NASCAR Racing** (v1.1 and 1.5) and **NASCAR Team Racing** (2.0.2) on a normal Windows PC.
 
 You get the real arcade menus, from the attract screen to the race and back. Xbox, PlayStation and Switch pads work, and so do most PC wheels. Your PC stays a normal PC: no shell replacement, no autostart, no reboot.
 
@@ -12,14 +12,17 @@ You get the real arcade menus, from the attract screen to the race and back. Xbo
 
 - Windows 10 or 11, 64-bit
 - About 1 GB of free space per game
-- One of these two game discs, as a disc, a mounted ISO or a copied folder:
+- One of these three game discs, as a disc, a mounted ISO or a copied folder:
 
 | Game | Disc | ISO on the Internet Archive |
 |---|---|---|
 | NASCAR Racing | v1.1 game disc, part number 050-0136-01 | [Nascar_1.1_Game_050-0136-01](https://archive.org/details/isocd-Nascar_1.1_Game_050-0136-01.iso) |
+| NASCAR Racing 1.5 | 1.5 game disc, build 1.5.0.206 | [nascarracingv-1.5](https://archive.org/details/nascarracingv-1.5) |
 | NASCAR Team Racing | 2.0.2 game disc, build 2.0.2.068 | [nascar-racing-2.0.2.068](https://archive.org/details/nascar-racing-2.0.2.068) |
 
-Other discs, such as v1.5, do not work.
+NASCAR Racing 1.5 is the 2008 update of v1.1. It adds the Atlanta and Watkins Glen tracks and has its own driver list.
+
+Other discs do not work. The installer checks the disc before it installs anything.
 
 ## Install
 
@@ -31,7 +34,7 @@ Other discs, such as v1.5, do not work.
 6. Pick a folder, for example `C:\Games`. The installer does the rest in a few minutes.
 7. Start the game from its desktop shortcut.
 
-To install both games, run Setup again and choose the other one.
+To install more than one game, run Setup again and choose another one. They run side by side.
 
 If your antivirus blocks Setup, download the `.zip` from the same release. Unzip it and double-click `Install.bat`.
 
@@ -43,7 +46,7 @@ No disc is needed. Your scores, settings, pedal calibration and race saves are k
 
 ## Remove
 
-Open Windows Settings > **Apps**. Choose **NASCAR Racing (GlobalVR arcade)** or **NASCAR Team Racing (GlobalVR arcade)**, then **Uninstall**.
+Open Windows Settings > **Apps**. Choose the game, for example **NASCAR Racing (GlobalVR arcade)**, then **Uninstall**.
 
 Your scores, settings and calibration are copied to `Documents\NASCAR_GVR Backup` first.
 
@@ -94,6 +97,7 @@ Questions, or want to show your setup? [Join the Discord](https://discord.gg/h7t
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Problems and fixes |
 | [docs/WHEELS.md](docs/WHEELS.md) | Wheels, pedals, shifters, pads |
 | [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) | Online and network races |
+| [relay/README.md](relay/README.md) | Run your own online server, on Windows, Linux or Docker |
 | [docs/MENU_TEXTURES.md](docs/MENU_TEXTURES.md) | Changing the textures in the menus |
 | [docs/ARCADE.md](docs/ARCADE.md) | Building an arcade cabinet with coin slots |
 | [docs/MODS.md](docs/MODS.md) | Every change compared with the arcade |

@@ -1,7 +1,7 @@
 @echo off
 rem ==========================================================================
 rem  Double-click this file to install or update a GlobalVR arcade NASCAR game:
-rem  NASCAR Racing (v1.1 disc) or NASCAR Team Racing (2.0.2 disc).
+rem  NASCAR Racing (v1.1 or 1.5 disc) or NASCAR Team Racing (2.0.2 disc).
 rem
 rem  It asks Windows for administrator rights, then runs Install-NASCAR.ps1 from
 rem  this folder, which asks which game (a mounted disc is preselected) and runs

@@ -505,7 +505,7 @@ namespace GvrSqlite
         private static bool Needed(GvrConnection c)
         {
             IntPtr st, tail;
-            string sql = "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='CabinetConfiguration_NAS3')=1 "
+            string sql = "SELECT (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('CabinetConfiguration_NAS2','CabinetConfiguration_NAS3'))=1 "
                 + "AND (SELECT COUNT(*) FROM PricingModel WHERE PricingModelId=15000)=0 "
                 + "AND (SELECT COUNT(*) FROM PricingModel WHERE PricingModelId=15004)=1";
             if (Native.sqlite3_prepare_v2(c.Db, Native.Utf8z(sql), -1, out st, out tail) != Native.OK) return false;

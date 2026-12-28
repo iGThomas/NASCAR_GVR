@@ -740,6 +740,34 @@ bool pad_process_has_focus(void)
     return pid == GetCurrentProcessId();
 }
 
+// Developer test only: GVRIOSHIM_TEST_KEYS names a text file with the cabinet keys to hold ('s' = Start,
+// '<' / '>' = steer). They work with the window in the background, so a test run needs no focus.
+static const char* test_keys(void)
+{
+    static char path[MAX_PATH] = "";
+    static int  on = -1;
+    static char keys[16] = "";
+    static DWORD next = 0;
+    if (on < 0) {
+        DWORD n = GetEnvironmentVariableA("GVRIOSHIM_TEST_KEYS", path, sizeof path);
+        on = n > 0 && n < sizeof path;
+        if (on) shim_log("TEST: cabinet keys come from %s", path);
+    }
+    if (!on) return NULL;
+    DWORD now = GetTickCount();
+    if ((int)(now - next) < 0) return keys;
+    next = now + 30;
+    char k[16] = ""; DWORD got = 0;
+    HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return keys;
+    if (!ReadFile(f, k, sizeof k - 1, &got, NULL)) got = 0;
+    CloseHandle(f);
+    k[got] = 0;
+    for (char* c = k; *c; ++c) if (*c == '\r' || *c == '\n') { *c = 0; break; }
+    if (strcmp(k, keys) != 0) { lstrcpynA(keys, k, sizeof keys); shim_log("TEST: keys held '%s'", keys); }
+    return keys;
+}
+
 // ------------------------------------------------------------------ keys into GvrIO
 // The race's sequential gearbox on the cabinet's 4-position H-shifter: gear N is
 // "ShifterN held" (GvrIO.xml keys t y u i). Only read in manual transmission; in
@@ -763,6 +791,11 @@ static void press(BYTE* st, char c)
 
 static void inject_keys(BYTE* st)
 {
+    if (const char* t = test_keys()) {
+        lstrcpynA(g_lastKeys, t, sizeof g_lastKeys);
+        for (; *t; ++t) press(st, *t);
+        return;
+    }
     PadState p = pad_get();
     if (!p.present || !pad_process_has_focus()) { g_prevBtn = 0; g_quitSince = 0; g_lastKeys[0] = 0; return; }
     unsigned b = p.btn, edge = b & ~g_prevBtn;
@@ -899,6 +932,7 @@ static HRESULT STDMETHODCALLTYPE hook_GetDeviceState(void* self, DWORD cb, LPVOI
     HRESULT hr = g_realGetDeviceState(self, cb, data);
     // Our own wheel shares these vtables: never write keys into its DIJOYSTATE2.
     if (wheel_owns(self)) return hr;
+    if (test_keys() && data && cb == 256 && in_set(g_gvrioKbd, self)) { memset(data, 0, cb); hr = S_OK; }
     // A failed read (window not in front, keyboard not acquired) stays untouched. Keyboards
     // only (exactly 256 bytes): OEM Steering.dll reads its wheel through these same vtables
     // with a 272-byte DIJOYSTATE2, and the race keys must never land in a joystick's buttons.
@@ -1041,6 +1075,37 @@ static void taming_hook_display(void)
     early_note(patch_import(GetModuleHandleA(NULL), "KERNEL32.dll", "CreateProcessA",
                             (void*)hook_CreateProcessA, (void**)&g_realCreateProcessA)
                ? "CreateProcessA ok" : "CreateProcessA FAILED (display tweaks not suppressed)");
+}
+
+// The menus of the 1.5 and 2.0.2 discs set their music folder to C:\\NASCAR\\Shell\\Audio. The music
+// plug-in turns that into wide characters before it hands it to DirectMusic: give it this
+// install's own folder there. 1.1's scene is patched to a relative folder and is not touched.
+typedef int (WINAPI *PFN_MultiByteToWideChar)(UINT, DWORD, LPCSTR, int, LPWSTR, int);
+static PFN_MultiByteToWideChar g_musicToWide = NULL;
+
+static int WINAPI hook_music_path(UINT cp, DWORD flags, LPCSTR s, int n, LPWSTR out, int outLen)
+{
+    static const char kOld[] = "C:\\NASCAR\\Shell\\";
+    char ini[MAX_PATH], own[MAX_PATH * 2];
+    if (s && n == -1 && _strnicmp(s, kOld, sizeof kOld - 1) == 0 && shim_settings_path(ini, sizeof ini)) {
+        *strrchr(ini, '\\') = 0;
+        _snprintf(own, sizeof own, "%s\\Shell\\%s", ini, s + sizeof kOld - 1);
+        own[sizeof own - 1] = 0;
+        static LONG s_logged = 0;
+        if (!InterlockedExchange(&s_logged, 1)) shim_log("menu music: %s -> %s", s, own);
+        return g_musicToWide(cp, flags, own, -1, out, outLen);
+    }
+    return g_musicToWide(cp, flags, s, n, out, outLen);
+}
+
+void taming_hook_music(void)                       // front end, with every message until it is done
+{
+    static bool s_done = false;
+    HMODULE m = s_done ? NULL : GetModuleHandleA("GvrMusicPlugIn.dll");
+    if (!m) return;
+    s_done = true;
+    if (!patch_import(m, "KERNEL32.dll", "MultiByteToWideChar", (void*)hook_music_path, (void**)&g_musicToWide))
+        shim_log("menu music: the folder could not be redirected - the menus may have no music");
 }
 
 // NASCAR Racing 1.1's AMPlayer.exe asks for Anark's AKLog2 logger, which never shipped - it runs
@@ -1508,6 +1573,7 @@ static PFN_GetKeyboardState g_realGetKeyboardState = NULL;
 static BOOL WINAPI hook_GetKeyboardState(PBYTE st)
 {
     BOOL ok = g_realGetKeyboardState(st);
+    if (st && test_keys()) { memset(st, 0, 256); ok = TRUE; }
     if (ok && st)
         for (const char* c = g_lastKeys; *c; ++c) {
             UINT vk = *c == '<' ? VK_LEFT : *c == '>' ? VK_RIGHT : (UINT)toupper((unsigned char)*c);
@@ -1532,6 +1598,10 @@ void pad_hook_gvrio(HMODULE oem)
 bool pad_axis(int axis, int* value)
 {
     if (g_off || axis < 0 || axis > 2) return false;
+    if (const char* t = test_keys()) {
+        *value = axis == 0 ? (strchr(t, '<') ? -60 : strchr(t, '>') ? 60 : 0) : strchr(t, axis == 1 ? 'r' : 'c') ? 255 : 0;
+        return true;
+    }
     PadState p = pad_get();
     if (!p.present) return false;
     int v = 0;

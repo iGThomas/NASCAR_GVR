@@ -40,6 +40,8 @@ Where a change has a setting, it is in `nascar_settings.ini`, and the original b
 | A generic USB H-shifter acted as extra buttons until it was recognised: gears changed the camera or shifted up and down. Each race had to recognise it again. | It is recognised from two held gears, even when it reports unused axes or a held mode switch. It is remembered in `nascar_calibration.ini` `[Shifter]`. | `[Wheel] ShifterDevice = none` turns shifters off |
 | Collisions could hardly be felt on a PC wheel. The arcade sends each knock for one picture only, 5 ms at 190 pictures per second. The original wheel driver also plays it at about a third of the strength the cabinet's own motor gets. | Knocks have the cabinet's strength and last 100 ms. A long scrape gives separate knocks. | `[Wheel] CollisionForce`, `CollisionTime` |
 | Logitech G920: gears one position off on the H-shifter, gas and brake reversed | Gears are buttons 12 to 17. Gas is y, brake is rz. A `SwapPedals = true` set for the old layout is ignored. | None |
+| Logitech G920 and Xbox G923: only the centring spring could be felt. The arcade puts each force in the effect's gain. | A second style plays every force at full gain and each knock as its own push | `[Wheel] ForceStyle` |
+| Force feedback could stay off after the game lost and regained the wheel, for example after Alt+Tab | Running effects are sent again when the wheel is taken back | None |
 | Transmission screen ignored a PC wheel when the first menu message came before the wheel was found | Menu selection moves to the shim as soon as a PC wheel or pedal box is found | None |
 | Front end start-up could wait for a slow controller scan. Some USB devices answer slowly. | The scan runs in the background. Start-up waits for it at most 3 s. | None |
 | Front end crashed while closing, with exit code 0xC0000005 in the log | The shim's I/O-board watchdog stops when `GvrIO_oem.dll` is unloaded | None |
@@ -72,6 +74,23 @@ Gamepad and PC wheel support, the horn stopping on release, the private registry
 | Menus stuck on a frozen "Please Wait", with music playing, on PCs where the game's own Direct3D 7 test fails. It then greys out Direct3D and OpenGL and draws in software. | The launcher repeats that test before every start. If it passes, the menus use Direct3D 7 as on the cabinet. If it fails, they use OpenGL. | `[Display] Renderer = auto`, or `opengl` / `directx` to force one |
 | With NASCAR Team Racing installed on the same PC, the front end loaded Team Racing's AKLog2 stand-in | The shim answers "not registered" for AKLog2 in this front end, as on a PC without it. *In memory.* | None |
 | Menus stuck on the "game crashed" screen after a race was closed with Alt+F4 or crashed. It waited for a dongle answer that never comes after a race. | That screen returns to the attract after about 4 s. `Launch_Game_Error.am` patched. | None |
+
+## NASCAR Racing 1.5
+
+The menus run on the same player program as Team Racing. Its fixes for Alt+Tab, OpenGL, region settings, the event source and the logger apply here too.
+
+| Change or problem | What this version does | Setting |
+|---|---|---|
+| Free play, all eight tracks and all 17 drivers enabled, in-race engine volume 100 | Coin-op pricing, no driver or track enabled and engine volume 0 in the shipped database. Without an enabled driver the driver screen never finished loading. | Operator menu |
+| Menus stopped at the dongle check | The shim answers version 1.5 | None |
+| Menus stopped at the I/O board check | The shim answers for the missing board | None |
+| Start-up waited 45 s for cabinet hardware | `Shell.am`: two waits of 0.5 s | None |
+| Attract and selection script errors, because cabinet linking is not installed | The scripts check for a missing packet | None |
+| The PC restarted at night and its time zone changed | `NASCARPlugIn.dll` patched in the file | None |
+| Menu music silent: cabinet path `C:\NASCAR\Shell\Audio` | The shim points it at the install folder. *In memory.* | None |
+| The horn kept sounding after the button was released | The shim stops the horn sound on release. *In memory.* | `GVRIOSHIM_NO_HORN_PATCH=1` turns it off |
+
+Online play over the relay is for NASCAR Racing 1.1 only.
 
 ## NASCAR Team Racing 2.0.2
 
@@ -114,7 +133,8 @@ Tested: MP3, 44.1 kHz, stereo, 128 and 320 kbps. Not tested: 48 kHz, mono, varia
 | Start-up froze when another window had the focus during loading | Cabinet display tweaks (`nvcpl`, `GammaSet`) are skipped and no longer pause the player (`Shell.am`) | None |
 | Attract loop crashed at its third slide | The shim answers the IO-board messages a PC has no board for | None |
 | Attract script error every frame, because cabinet-to-cabinet linking is not installed | `NASCAR_Attract.am` checks for a missing packet | None |
-| Menu music silent: cabinet path `C:\NASCAR\Shell\Audio` | Not fixed yet: `NASCAR_Selection.am` has to point at the install folder | None |
+| Menu music silent: cabinet path `C:\NASCAR\Shell\Audio` | The shim points it at the install folder. *In memory.* | None |
+| The horn kept sounding after the button was released | The shim stops the horn sound on release. *In memory.* | `GVRIOSHIM_NO_HORN_PATCH=1` turns it off |
 | Meathook played as silence, because of an 18 KB album picture inside the file | Picture removed from the file's tag. Music and file size are unchanged. | None |
 | Steering pulled to one side, and half throttle without a wheel | The shim answers the steering and pedals from the keyboard or pad | None |
 | Menus scrolled by themselves without a cabinet wheel | The shim owns the menu selection | None |

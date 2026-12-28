@@ -12,7 +12,9 @@ These wheels work with their own wheel and pedals:
 - Thrustmaster
 - most other wheels that Windows lists as a driving device
 
-Logitech G HUB is not needed, but it does no harm.
+Steering, pedals and buttons work without the wheel maker's software.
+
+Force feedback can need it. Logitech requires its own software for force feedback on the G29 and G920. Install Logitech G HUB and keep it running while you play.
 
 Force feedback is the arcade's own: centring, damping, vibration on grass and kerbs, and jolts in collisions. Bases that Windows lists as a joystick get centring and damping only.
 
@@ -22,6 +24,16 @@ The arcade sends no vibration on tarmac. Collisions are knocks to one side. Two 
 |---|---|
 | `CollisionForce` | Strength in percent. 100 is the arcade machine's strength, 0 means none, 400 is the most. |
 | `CollisionTime` | Length of a knock in milliseconds. |
+
+### Only a spring, no knocks or grass
+
+Some wheels play the centring spring but ignore changes in its strength. The arcade sends knocks that way. A second style sends every force at full gain and each knock as a push of its own.
+
+| `ForceStyle` | What it does |
+|---|---|
+| `auto` | Uses `direct` on a Logitech G920 and an Xbox G923, and `arcade` on every other wheel. |
+| `direct` | The second style. Try it when you feel only a spring. |
+| `arcade` | The arcade's own way. |
 
 ## Separate pedals, shifters and button boxes
 

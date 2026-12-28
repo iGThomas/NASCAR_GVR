@@ -32,12 +32,13 @@ Pick a plain folder such as `C:\Games`.
 
 ### "Entry point ... not found" after installing
 
-The disc is not one of the two supported versions. Only these work:
+The disc is not one of the three supported versions. Only these work:
 
 - NASCAR Racing: v1.1 game disc, part number 050-0136-01
+- NASCAR Racing 1.5: 1.5 game disc, build 1.5.0.206
 - NASCAR Team Racing: 2.0.2 game disc, build 2.0.2.068
 
-Other discs, such as v1.5, install but do not run.
+Run Setup again and choose the game that is on your disc.
 
 ## The game does not start
 
