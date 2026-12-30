@@ -1015,6 +1015,7 @@ namespace GvrSqlite
             s = ReplaceCI(s, "GETDATE()", "datetime('now')");
             // SELECT TOP n -> ... LIMIT n
             s = TopToLimit(s);
+            s = InnerTopToLimit(s);
             s = FixDateCompare(s);
             return s;
         }
@@ -1095,6 +1096,31 @@ namespace GvrSqlite
             // don't double-limit if the statement already carries one
             if (body.ToUpper(CultureInfo.InvariantCulture).IndexOf(" LIMIT ") >= 0) return s;
             return body + " LIMIT " + n + (semi ? ";" : "");
+        }
+
+        // "... = (SELECT TOP 1 ...)": the inner part gets its own LIMIT (the 1.1 menus' promotions).
+        internal static string InnerTopToLimit(string s)
+        {
+            bool quoted = false;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '\'') quoted = !quoted;
+                if (quoted || s[i] != '(') continue;
+                int first = SkipWs(s, i + 1);
+                if (!IsWordAt(s, first, "SELECT")) continue;
+                int d = 0, e = i; bool q = false;
+                for (; e < s.Length; e++)
+                {
+                    if (s[e] == '\'') q = !q;
+                    if (q) continue;
+                    if (s[e] == '(') d++;
+                    else if (s[e] == ')' && --d == 0) break;
+                }
+                if (e >= s.Length) return s;
+                string part = s.Substring(i + 1, e - i - 1), done = TopToLimit(part);
+                if (done != part) s = s.Substring(0, i + 1) + done + s.Substring(e);
+            }
+            return s;
         }
         private static int SkipWs(string s, int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; return i; }
         private static bool IsWordAt(string s, int i, string word)

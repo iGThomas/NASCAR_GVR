@@ -5,6 +5,11 @@ Play the GlobalVR arcade versions of **NASCAR Racing** (v1.1 and 1.5) and **NASC
 You get the real arcade menus, from the attract screen to the race and back. Xbox, PlayStation and Switch pads work, and so do most PC wheels. Your PC stays a normal PC: no shell replacement, no autostart, no reboot.
 
 <p align="center">
+  <img src="docs/images/race.jpg" alt="A race at Indianapolis in NASCAR Racing" width="49%">
+  <img src="docs/images/menu.jpg" alt="Choosing a driver in the arcade menus" width="49%">
+</p>
+
+<p align="center">
   <a href="https://discord.gg/h7tBkSMbeB"><img src="https://img.shields.io/badge/Discord-join%20the%20community-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord community"></a>
 </p>
 
@@ -64,7 +69,7 @@ Your scores, settings and calibration are copied to `Documents\NASCAR_GVR Backup
 | Horn | `J` | B | Circle | A |
 | Gears (manual) | `T` `Y` `U` `I` = 1 to 4 | X / Y = up / down | Square / Triangle = up / down | Y / X = up / down |
 | Music | `M` | D-pad right | D-pad right | D-pad right |
-| Quit the race | hold `V` `L` `S` `M` | hold D-pad down | hold D-pad down | hold D-pad down |
+| Quit the race | `Alt` + `F4` | hold D-pad down | hold D-pad down | hold D-pad down |
 | Operator menu | `O` | Menu, in the menus | Options, in the menus | −, in the menus |
 
 Wheels, pedals, shifters and calibration: [docs/WHEELS.md](docs/WHEELS.md).
@@ -77,7 +82,7 @@ All settings are in `nascar_settings.ini` in the install folder. Each one has a 
 |---|---|
 | `[Display]` | Screen size, window or fullscreen, race text size, graphics options. |
 | `[Graphics]` | Race detail. |
-| `[Cabinet]` | Music volume, the 19 extra drivers in NASCAR Racing. |
+| `[Cabinet]` | Music volume, the 19 extra drivers in NASCAR Racing, the 17 extra drivers in NASCAR Racing 1.5. |
 | `[Multiplayer]` | Your name and online play. See [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md). |
 | `[Controller]`, `[Frontend]` | Pad buttons in the race and in the menus. |
 | `[Wheel]` | Wheel, pedal and shifter overrides. |

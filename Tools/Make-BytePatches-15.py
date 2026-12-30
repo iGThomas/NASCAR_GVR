@@ -37,6 +37,167 @@ PLUGINS = {
 # The cabinet link plug-in is not loaded, so Gvr.Packet is undefined there.
 GUARD = (b"while ( receivedPacket.length > 0 )", b"while ( receivedPacket && receivedPacket.length > 0 )")
 NVCPL = re.compile(rb'(Gvr\.Launch\( "rundll32 nvcpl\.dll[^;\n]*, "", )0( \);)')
+# The 12 race cars without a place in driver select (ExtraDriver1.. in nascar_registry.ini, written by
+# GvrDriverArt.exe). They get the numbers 18 and up; 17 is the unused career entry. The scene has 18 cards
+# and shows at most 13, so the cards take turns: card (gvrPos + k) mod 18 shows the driver k places from the
+# middle. The large picture of an added driver uses the career entry's spare one.
+EXTRA_LOAD = b"""	try { this.gvrExtra(); } catch (x) { output("GVR extra drivers failed: " + x); }
+		// Make sure we don't overextend the number of available drivers
+		this.center			= centerDriver % this.driverList.length;
+		this.gvrBind();
+"""
+EXTRA_FUNCS = rb"""
+function gvrExtra()
+{
+	this.gvrCards = 0;
+	var on = "" + Gvr.Call("RegRead", RegPath, "ExtraDrivers");
+	if (on == "0" || on == "false") return;
+	var add = new Array(), has = ",", cards = this.parent.groups;
+	for (var a = 0; a < this.driverList.length; a++) has += this.driverList[a].index + ",";
+	for (var i = 12; i < 17; i++) if (has.indexOf("," + i + ",") < 0) add[add.length] = i;
+	for (var n = 1; n < 41; n++)
+	{
+		var e = "" + Gvr.Call("RegRead", RegPath, "ExtraDriver" + n);
+		if (e.length < 5 || e == "undefined" || e == "null") break;
+		var f = e.split(";"), c = f[2].split(",");
+		i = 17 + n;
+		if (f.length < 4 || c.length != 3) continue;
+		carNum[i] = f[0];
+		driverFaceTex[i] = "Faces\\" + f[1] + ".png";
+		driverNameTex[i] = "Names\\" + f[1] + ".png";
+		driverNumTex[i] = "Numbers\\" + f[1] + ".png";
+		driverCarSkin[i] = "Cars\\" + f[1] + ".jpg";
+		driverInfo[i] = f[3].split("/").join("\n");
+		for (var k = 0; k < 3; k++) driverMatColor[i * 3 + k] = Number(c[k]);
+		add[add.length] = i;
+	}
+	if (this.driverList.length + add.length < 13) return;
+	this.gvrPos = 0; this.gvrShown = new Array();
+	for (a = 0; a < add.length; a++) this.driverList[this.driverList.length] = new driverData(add[a], cards[0]);
+	this.gvrCards = cards;
+	output("GVR extra drivers: " + add.length);
+}
+function gvrBind()
+{
+	if (!this.gvrCards) return;
+	var n = this.driverList.length;
+	for (var k = -6; k < 7; k++)
+	{
+		var d = this.driverList[(this.center + k + n) % n], c = (this.gvrPos + k + 18) % 18, o = this.gvrCards[c];
+		d.renderObject = o;
+		if (this.gvrShown[c] == d.index) continue;
+		this.gvrShown[c] = d.index;
+		this.gvrTex(o.Picture, driverFaceTex[d.index]);
+		this.gvrTex(o.Number, driverNumTex[d.index]);
+	}
+}
+function gvrTex(node, file)
+{
+	var m = node.Material604.maps[0];
+	m.frozen = false; m.remoteSource = this.texFolder + "\\Textures\\" + file; m.frozen = true;
+}
+
+"""
+DRIVER_SELECT = [
+    (b"""		// Make sure we don't overextend the number of available drivers
+		this.center			= centerDriver % this.driverList.length;
+""", EXTRA_LOAD),
+    (b"""function deactivateAllDrivers(deactivateUnused)
+""", EXTRA_FUNCS + b"""function deactivateAllDrivers(deactivateUnused)
+"""),
+    (b"""			// Deactivate the nodes and start over
+""", b"""			this.gvrPos = (this.gvrPos + (this.animRate > 0 ? 17 : 1)) % 18;
+			this.gvrBind();
+"""),
+]
+DRIVER_NAMES = [
+    (b"bigHeadIndex < driverNameTex.length", b"bigHeadIndex < 18"),
+    (b"""	// Set and activate the bighead
+""", rb"""	var big = index;
+	if (index > 17)
+	{
+		big = 17;
+		var g = this.parent.BigHeads.groups[17], t = [g.Picture.Material604.Texture, g.Number.Material604.Texture];
+		for (var q = 0; q < 2; q++)
+		{
+			t[q].frozen = false;
+			t[q].remoteSource = this.texFolder + "\\Textures\\" + (q ? driverNumTex : driverFaceTex)[index];
+			t[q].frozen = true;
+		}
+	}
+"""),
+    (b"if ( bigHeadIndex == index )", b"if ( bigHeadIndex == big )"),
+]
+# The arcade lobby ([Multiplayer] Mode=lobby). Only driver select to lobby sends to the other cabinets: the other
+# scenes would compare versions and link numbers with strangers and show their mismatch pages.
+SEND = re.compile(rb'Gvr\.Call\( "SendPacket", this\.[sS]endString \);')
+NOSEND = (SEND, b";")
+LOBBY_LINK = [
+    (b"this.LobbyTimerShort = 5;", b"this.LobbyTimerShort = 15;"),              # time for players who just pressed Start
+    (b"""	this.maxLinkId = Gvr""", b"""	if ( !this.lobbyTimerAdjustment ) this.lobbyTimerAdjustment = 0;
+	this.maxLinkId = Gvr"""),
+    (b"""	sendString += "PN:" + playerInfo.name + "|";""", b"""	if ( typeof gvrPN == "undefined" ) { gvrPN = "" + Gvr.Call("RegRead", RegPath, "PlayerName"); if ( gvrPN == "undefined" || gvrPN == "null" ) gvrPN = ""; }
+	sendString += "PN:" + gvrPN + "|";"""),
+    (b"""	Gvr.Call( "SendPacket", sendString );""", b"""	if ( Gvr.OnLine ) Gvr.Call( "SendPacket", sendString );"""),
+    (b"""function onUpdate()
+{
+""", b"""function onUpdate()
+{
+	if ( Gvr.OnLine ) this.CabinetNumber = Gvr.CabNumber;
+"""),
+    # the lobby of this disc has no resetCabinetStatus
+    (b"scene.Lobby.resetCabinetStatus( this.Cabinets_CabinetNumber[i] - 1 );",
+     b"if ( typeof gvrLobby == \"object\" ) gvrLobby.gvrLeft( this.Cabinets_CabinetNumber[i] - 1 );"),
+]
+LOBBY_PAGE = [
+    (b"""	scene.CabinetComm.ShellStatus = "Lobby";
+""", b"""	scene.CabinetComm.ShellStatus = "Lobby";
+	gvrLobby = this;
+	if ( this.gvrLogoY == undefined ) this.gvrLogoY = Scene.Master.Logo.position.y;
+"""),
+    (b"= Scene.Master.Logo.position.y * (", b"= this.gvrLogoY * ("),
+    (b"""			ro.PlayerName.textString	= "Driver " + (i + 1);
+""", b"""			ro.active = true;
+			ro.PlayerName.textString	= "Driver " + (i + 1);
+"""),
+    (b"""function onExit()
+""", b"""function gvrLeft( n )
+{
+	if ( this.cabs[n] ) this.cabs[n].status = cabStatus.CS_UNAVAILABLE;
+}
+function gvrCar( d )
+{
+	if ( d < 18 ) return carTex[d];
+	return "LobbyCar" + ( "" + Gvr.Call("RegRead", RegPath, "ExtraDriver" + (d - 17)) ).split(";")[0] + ".png";
+}
+function onExit()
+"""),
+    (b"""		switch (scene.CabinetComm.Cabinets_Status[i])
+""", b"""		if ( !this.cabs[cIndex] ) continue;
+		var pn = "" + scene.CabinetComm.Cabinets_PlayerInfo[i].name;
+		if ( !pn.length || pn == "undefined" ) pn = "Driver " + (cIndex + 1);
+		if ( this.cabs[cIndex].pn != pn ) { this.cabs[cIndex].pn = pn; this.cabs[cIndex].renderObj.PlayerName.textString = pn; }
+		switch (scene.CabinetComm.Cabinets_Status[i])
+"""),
+    (b"carTex[this.cabs[i].driver];", b"this.gvrCar(this.cabs[i].driver);"),
+    # a player with a higher number than the places on screen: lay them out again
+    (b"""	if (!this.lobbyDone)
+	{
+""", b"""	if (!this.lobbyDone)
+	{
+		if ( scene.CabinetComm.NumberOfCabinets() > this.numCabs ) this.onInitialize();
+"""),
+]
+FOOTER = [(b"""textString = "PLAYER " + scene.CabinetComm.CabinetNumber;""",
+           b"""textString = this.gvrFooter();"""),
+          (b"""function updateDriver()
+""", b"""function gvrFooter()
+{
+	if ( this.gvrN == undefined ) { this.gvrN = "" + Gvr.Call("RegRead", RegPath, "PlayerName"); if ( this.gvrN == "undefined" || this.gvrN == "null" ) this.gvrN = ""; }
+	return "DRIVER " + ( this.gvrN.length ? this.gvrN.toUpperCase() : Gvr.CabNumber ) + "     " + Gvr.NumCabinetsOnLine + " ONLINE";
+}
+function updateDriver()
+""")]
 SCENES = {
     r"Shell\Shell.am": [
         (b'BEHAVIOR NAME="Behavior95"', [
@@ -44,11 +205,29 @@ SCENES = {
             (b"presentation.realTime + 38.0", b"presentation.realTime + 0.5"),      # wait for the I/O board
             (b"presentation.realTime + 7.0", b"presentation.realTime + 0.5"),       # wait for the monitor
         ]),
-        (b'BEHAVIOR NAME="CabinetComm"', [GUARD]),
+        (b'BEHAVIOR NAME="CabinetComm"', [GUARD, NOSEND]),
     ],
-    r"Shell\NASCAR_Attract.am": [(b'BEHAVIOR NAME="CabinetComm"', [GUARD])],
-    r"Shell\NASCAR_Selection.am": [(b'BEHAVIOR NAME="CabinetComm"', [GUARD])],
+    # Mode 0 pauses the menus as for a race, and they never came back from these two pages.
+    r"Shell\OPERATOR_MENUS\Operator.am": [(b'BEHAVIOR NAME="Behavior2508"', [(NVCPL, rb"\g<1>2\g<2>")]),
+                                               (b'BEHAVIOR NAME="CabinetComm"', [NOSEND])],
+    r"Shell\OPERATOR_MENUS\Adjust_Resolution.am": [
+        (b'BEHAVIOR NAME="Behavior249"', [(NVCPL, rb"\g<1>2\g<2>")]),
+        (b'BEHAVIOR NAME="Behavior82"', [(NVCPL, rb"\g<1>2\g<2>")]),
+        (b'BEHAVIOR NAME="CabinetComm"', [NOSEND]),
+    ],
+    r"Shell\NASCAR_Attract.am": [(b'BEHAVIOR NAME="CabinetComm"', [GUARD, NOSEND]), (b'BEHAVIOR NAME="CoinDisplay"', FOOTER)],
+    r"Shell\NASCAR_Selection.am": [
+        (b'BEHAVIOR NAME="CabinetComm"', [GUARD] + LOBBY_LINK),
+        (b'BEHAVIOR NAME="Behavior3972"', LOBBY_PAGE),
+        (b'BEHAVIOR NAME="DriverSelect_Behavior"', DRIVER_SELECT),
+        (b'BEHAVIOR NAME="Behavior3721"', DRIVER_NAMES),
+        (b'BEHAVIOR NAME="CarSkin_Behavior"', [(b"index < driverType.D_MAX", b"driverCarSkin[index]")]),
+    ],
 }
+for _page in ("Adjust_Gamma", "Adjust_Vibrance", "CardReader_Test", "CommDiagnostic", "Control_Test", "Histogram_Continue",
+              "Histogram_GameTime", "Monitor_Test", "Motion_Test", "Operator New", "SetLinkId", "SetLinkIdAttract",
+              "Speaker_Test", "VersionMismatch"):
+    SCENES[r"Shell\OPERATOR_MENUS\%s.am" % _page] = [(b'BEHAVIOR NAME="CabinetComm"', [NOSEND])]
 
 
 def edit_scene(data, marker, edits):
@@ -74,8 +253,12 @@ def edit_scene(data, marker, edits):
             print("    %s: %d x %s" % (marker.decode(), n, (find if isinstance(find, bytes) else find.pattern)[:50].decode()))
         # full-line comments go, to make room
         t = b"\n".join(l for l in t.split(b"\n") if not l.lstrip().startswith(b"//"))
-        new = t.replace(b"\n", b"\r\n") if crlf else t
-        stream = deflate_exact(new, bytes(data[s:s + 2]), clen)
+        for tight in (False, True):             # then blank lines, indents and trailing comments, when it must
+            if tight:
+                t = b"\n".join(l for l in (re.sub(rb";\s*//[^\"']*$", b";", l).strip() for l in t.split(b"\n")) if l)
+            new = t.replace(b"\n", b"\r\n") if crlf else t
+            stream = deflate_exact(new, bytes(data[s:s + 2]), clen)
+            if stream is not None: break
         if stream is None:
             sys.exit("%s does not fit" % marker)
         assert zlib.decompress(stream) == new

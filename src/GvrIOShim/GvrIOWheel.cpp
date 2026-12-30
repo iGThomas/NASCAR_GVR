@@ -557,7 +557,7 @@ static const WheelPreset g_presets[] = {
 struct PedalState { long rest; unsigned logged; long travel, travelLogged; int which; };
 
 // The cabinet-style calibration (see the header): [1] gas, [2] brake; raw / min / max 0..255.
-struct PedalCal { int raw, min, max; };
+struct PedalCal { int raw, min, max; bool seen; };
 static PedalCal g_cal[3];
 static DWORD g_calId = 0;                     // the pedal source it belongs to (0: none yet)
 static bool  g_calDirty = false;
@@ -595,6 +595,7 @@ static void cal_attach(DWORD id)
     g_cal[1].max = GetPrivateProfileIntA("Pedals", "GasMax", 0, path);
     g_cal[2].min = GetPrivateProfileIntA("Pedals", "BrakeMin", 0, path);
     g_cal[2].max = GetPrivateProfileIntA("Pedals", "BrakeMax", 0, path);
+    for (int w = 1; w <= 2; ++w) g_cal[w].seen = g_cal[w].max > 0;
     shim_log("pedals: calibration loaded - gas %d..%d, brake %d..%d (of 255)",
              g_cal[1].min, g_cal[1].max, g_cal[2].min, g_cal[2].max);
 }
@@ -1256,7 +1257,7 @@ static int separate_pedal(PedalState& p, long raw, int ax, const char* what)
     if (p.which >= 1 && p.which <= 2 && g_calId) {   // the cabinet-style calibration
         PedalCal& c = g_cal[p.which];
         c.raw = span ? (int)(travel * 255 / span) : 0;
-        if (c.max - c.min < 40 && c.max == 0 && c.min == 0) c.min = c.raw;   // fresh: start at the rest
+        if (!c.seen) { c.min = c.max = c.raw; c.seen = true; }   // no saved range: start at the rest
         if (c.raw < c.min) { c.min = c.raw; g_calDirty = true; }
         if (c.raw > c.max) { c.max = c.raw; g_calDirty = true; }
         if (cal_valid(p.which)) {

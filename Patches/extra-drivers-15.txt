@@ -1,0 +1,39 @@
+# NASCAR Racing 1.5 - extra playable drivers: every race car on the disc that has no place in driver select.
+# Read by GvrDriverArt.exe; the pictures are built on the player's PC from the game's own files.
+#
+# plate|<existing name plate file key>|<its text in capitals>   (letters for new name plates are cut from these)
+plate|DaleJr|DALE EARNHARDT JR.
+plate|DennyHamlin|DENNY HAMLIN
+plate|GregBiffle|GREG BIFFLE
+plate|JeffBurton|JEFF BURTON
+plate|JeffGordon|JEFF GORDON
+plate|JimmieJohnson|JIMMIE JOHNSON
+plate|JoeNemechek|JOE NEMECHEK
+plate|KaseyKahne|KASEY KAHNE
+plate|KevinHarvick|KEVIN HARVICK
+plate|KurtBusch|KURT BUSCH
+plate|KyleBusch|KYLE BUSCH
+plate|MattKenseth|MATT KENSETH
+plate|RyanNewman|RYAN NEWMAN
+plate|TonyStewart|TONY STEWART
+plate|BobbyLabonte|BOBBY LABONTE
+plate|BrianVickers|BRIAN VICKERS
+plate|CaseyMears|CASEY MEARS
+plate|DarioFranchitti|DARIO FRANCHITTI
+plate|JuanMontoya|JUAN MONTOYA
+plate|ReedSorenson|REED SORENSON
+#
+# file|<car number>|<number painted on the car>|<name>|<info lines, / separated: sponsor/make/team/crew chief>
+#     |<Team Racing portrait, used when that game is on the PC>|<colour of the name bar R,G,B, 0-255>
+file|9|9|Kasey Kahne|Allstate/Dodge/Gillett Evernham Motorsports/Kenny Francis||214,40,45
+file|8|8|Mark Martin|U.S. Army/Chevrolet/Dale Earnhardt, Inc./Tony Gibson||190,155,45
+file|7|07|Clint Bowyer|DIRECTV/Chevrolet/Richard Childress Racing/Gil Martin|DriverSelectImageClintBowyer.png|22,140,200
+file|26|26|Jamie McMurray|Irwin Industrial Tools/Ford/Roush Fenway Racing/Larry Carter||230,175,30
+file|19|19|Elliott Sadler|Best Buy/Dodge/Gillett Evernham Motorsports/Rodney Childers||215,215,30
+file|6|6|David Ragan|AAA Insurance/Ford/Roush Fenway Racing/Jimmy Fennig|DriverSelectImageDavidRagan.png|205,70,55
+file|55|55|Michael Waltrip|NAPA Auto Parts/Toyota/Michael Waltrip Racing/Paul Andrews||40,65,185
+file|44|44|David Reutimann|UPS/Toyota/Michael Waltrip Racing/Ryan Pemberton||200,110,45
+file|45|45|Kyle Petty|Wells Fargo/Dodge/Petty Enterprises/Stewart Cooper||195,40,60
+file|40|40|Dario Franchitti|Tums QuikPak/Dodge/Chip Ganassi Racing/Steve Lane||60,140,210
+file|77|77|Sam Hornish Jr.|Mobil 1/Dodge/Penske Racing/Chris Carrier||35,80,150
+file|10|10|Patrick Carpentier|Valvoline/Dodge/Gillett Evernham Motorsports/Mike Shiplett||45,100,200

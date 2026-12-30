@@ -398,7 +398,7 @@ namespace GvrDriverArt
     {
         const double SLANT = 0.22; const int PAD = 12, H = 35;
         readonly Dictionary<string, Img> glyphs = new Dictionary<string, Img>();
-        int GAP, WGAP, bigH, smallH, refBottom;
+        int GAP, WGAP, bigH, smallH, refBottom; public static int Edge = 0;   // extra pixels for the shadow of the last letter
         static int R(double v) { return (int)Math.Round(v, MidpointRounding.ToEven); }
         static string Key(char c, bool big) { return c + (big ? "B" : "s"); }
         static bool Fill(Img a, int x, int y) { int i = a.I(x, y); return a.P[i + 3] > 200 && (a.P[i] + a.P[i + 1] + a.P[i + 2]) / 3.0 > 170; }
@@ -581,7 +581,7 @@ namespace GvrDriverArt
             var sl = new Img(line.W + PAD * 2 + (int)(SLANT * H) + 2, H);
             for (int y = 0; y < H; y++) Buffer.BlockCopy(line.P, line.I(0, y), sl.P, sl.I(PAD + R(SLANT * (H - 1)) - R(SLANT * y), y), line.W * 4);
             int c0 = -1, c1 = -1; for (int x = 0; x < sl.W; x++) for (int y = 0; y < H; y++) if (sl.P[sl.I(x, y) + 3] > 0) { if (c0 < 0) c0 = x; c1 = x; break; }
-            sl = sl.Crop(c0, 0, c1 + 1, H);
+            sl = sl.Crop(c0, 0, c1 + 1 + Edge, H);
             var blur = Mask.Gauss(sl.Alpha(), sl.W, sl.H, 2.0);
             var body = sl.Clone();
             for (int i = 0; i < sl.W * sl.H; i++)
@@ -613,7 +613,7 @@ namespace GvrDriverArt
     // ---------------------------------------------------------------- one extra driver
     class Driver
     {
-        public string Num, Make, Donor, ColourSlot, Name, Info, TrFace, CardColour; public int Cell, Tol, Sample, WithLine; public int[] Fill, Line;
+        public string Shown, Num, Make, Donor, ColourSlot, Name, Info, TrFace, CardColour; public int Cell, Tol, Sample, WithLine; public int[] Fill, Line;
         public string FileName { get { return Num + " " + Name.TrimEnd('.') + ".png"; } }
     }
     class Donor { public string Slot, Num; public int FaceOff, NumOff; }
@@ -635,7 +635,7 @@ namespace GvrDriverArt
 
         static string root, shell, tex, game, veh, trTex;
         static List<Driver> drivers = new List<Driver>(); static Dictionary<string, Donor> donors = new Dictionary<string, Donor>(); static List<string[]> plates = new List<string[]>();
-        static Plates plateMaker; static byte[] amCache;
+        static Plates plateMaker; static byte[] amCache; static bool ownFiles;
 
         static int Main(string[] args)
         {
@@ -652,7 +652,7 @@ namespace GvrDriverArt
                 ReadData(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "extra-drivers.txt"));
                 foreach (var dir in new[] { "Faces", "Names", "Numbers" }) Directory.CreateDirectory(Path.Combine(tex, dir));
                 WriteReadme();
-                int failed = args[0] == "install" ? Install() : Sheets(false);
+                int failed = ownFiles ? InstallFiles() : args[0] == "install" ? Install() : Sheets(false);
                 Log.W(args[0] + ": " + (drivers.Count - failed) + " of " + drivers.Count + " drivers ready");
                 return failed == 0 ? 0 : 1;
             }
@@ -666,6 +666,11 @@ namespace GvrDriverArt
                 var l = raw.Trim(); if (l.Length == 0 || l.StartsWith("#")) continue; var f = l.Split('|');
                 if (f[0] == "plate") plates.Add(new[] { f[1], f[2] });
                 else if (f[0] == "donor") donors[f[1]] = new Donor { Slot = f[1], Num = f[2], FaceOff = Convert.ToInt32(f[3], 16), NumOff = Convert.ToInt32(f[4], 16) };
+                else if (f[0] == "file")           // NASCAR Racing 1.5: its menus load one picture file per driver
+                {
+                    ownFiles = true; Plates.Edge = 3;
+                    drivers.Add(new Driver { Num = f[1], Shown = f[2], Name = f[3], Info = f[4], TrFace = f[5], CardColour = CleanRgb(f[6]) });
+                }
                 else if (f[0] == "driver")
                     drivers.Add(new Driver
                     {
@@ -722,6 +727,50 @@ namespace GvrDriverArt
                 if (sb.Length == 0) break; WritePrivateProfileString(sec, "ExtraDriver" + k, null, reg);
             }
             Log.W(n + " drivers written to nascar_registry.ini");
+            return failed;
+        }
+
+        // NASCAR Racing 1.5: every picture is a file of its own (Shell\Textures\Faces, Names, Numbers, Cars), so no
+        // sheets. A file that exists is the player's and stays. The card numbers of this disc are its leaderboard
+        // plates at double size, so the added drivers get theirs the same way.
+        static int InstallFiles()
+        {
+            int failed = 0, n = 0; string reg = Path.Combine(root, "nascar_registry.ini"), sec = "GlobalVR\\NASCAR";
+            Directory.CreateDirectory(Path.Combine(tex, "Cars"));
+            var hud = Disc.HudCarPlates(Path.Combine(game, "GameData", "HUD", "Hud.mas"));
+            foreach (var d in drivers)
+            {
+                try
+                {
+                    string key = d.Name.Replace(" ", "").Replace(".", ""), file = d.FileName;
+                    string face = Path.Combine(tex, "Faces", file), name = Path.Combine(tex, "Names", file), num = Path.Combine(tex, "Numbers", file),
+                           car = Path.Combine(tex, "Cars", Path.ChangeExtension(file, null) + ".jpg");
+                    string discFace = Path.Combine(tex, "DriverSelectImage" + key + ".png"), discName = Path.Combine(tex, "DriverSelectName" + key + ".png");
+                    if (File.Exists(discFace)) { if (!File.Exists(face)) File.Copy(discFace, face); }
+                    else if (!File.Exists(face) || SamePixels(Img.Load(face), FaceTemplate(d)))
+                    {
+                        string tr = trTex != null && d.TrFace.Length > 0 ? Path.Combine(trTex, d.TrFace) : null;
+                        if (tr != null && File.Exists(tr)) File.Copy(tr, face, true); else if (!File.Exists(face)) FaceTemplate(d).SavePng(face);
+                    }
+                    if (!File.Exists(name)) { if (File.Exists(discName)) File.Copy(discName, name); else PlateMaker().Compose(d.Name).SavePng(name); }
+                    if (!File.Exists(num)) hud[d.Num].Resize(128, 64).SavePng(num);
+                    string score = Path.Combine(tex, "DriverSelectNumber" + d.Num + ".png");      // the high score table loads this name
+                    if (!File.Exists(score)) File.Copy(num, score);
+                    // the arcade lobby shows a car picture (256 x 128); there is none of the added cars, so their number
+                    string lobby = Path.Combine(tex, "LobbyCar" + d.Num + ".png");
+                    if (!File.Exists(lobby)) { var cell = new Img(256, 128); cell.PasteMask(Img.Load(num).Resize(192, 96), 32, 16); cell.SavePng(lobby); }
+                    if (!File.Exists(car))
+                    {
+                        var paint = Disc.Dds(Path.Combine(veh, d.Num, d.Num + "-01", d.Num + "-01.dds"));
+                        for (int i = 3; i < paint.P.Length; i += 4) paint.P[i] = 255;      // the paint keeps its gloss there, not transparency
+                        paint.SaveJpeg(car, 92);
+                    }
+                    n++;
+                    WritePrivateProfileString(sec, "ExtraDriver" + n, "\"" + string.Join(";", new[] { d.Num, Path.ChangeExtension(file, null), d.CardColour, d.Info }) + "\"", reg);
+                }
+                catch (Exception e) { Log.W("driver #" + d.Num + ": " + e.Message); failed++; }
+            }
+            for (int k = n + 1; k <= 40; k++) WritePrivateProfileString(sec, "ExtraDriver" + k, null, reg);
             return failed;
         }
 
@@ -883,7 +932,7 @@ namespace GvrDriverArt
                     {
                         var sf = new StringFormat { Alignment = StringAlignment.Center }; float y = 70;
                         foreach (var ln in lines) { g.DrawString(ln, fb, br, new RectangleF(0, y, 256, 34), sf); y += 32; }
-                        g.DrawString("#" + d.Num, fn, br, new RectangleF(0, y + 14, 256, 60), sf);
+                        g.DrawString("#" + (d.Shown ?? d.Num), fn, br, new RectangleF(0, y + 14, 256, 60), sf);
                     }
                 }
                 return Img.FromBitmap(b);
@@ -976,6 +1025,26 @@ namespace GvrDriverArt
 
         static void WriteReadme()
         {
+            if (ownFiles)
+            {
+                File.WriteAllText(Path.Combine(tex, "Faces", "README.txt"), string.Join("\r\n", new[] {
+                    "Pictures of the 12 added drivers on the NASCAR Racing 1.5 driver select screen.",
+                    "",
+                    "Shell\\Textures\\Faces     portraits, 256 x 256 pixels, PNG",
+                    "Shell\\Textures\\Names     name plates, 512 x 64 pixels, PNG",
+                    "Shell\\Textures\\Numbers   card numbers, 128 x 64 pixels, PNG",
+                    "Shell\\Textures\\Cars      paint of the turning car, 1024 x 1024 pixels, JPG",
+                    "",
+                    "To change a picture: replace the file with one of the same name and size.",
+                    "The menus show it at the next start. Updates keep your pictures.",
+                    "Delete a file and run Install.bat again to get the original back.",
+                    "",
+                    "Until a portrait is added, the card shows a frame with the driver's name and number.",
+                    "The name plates, numbers and car pictures are built from the game disc's own",
+                    "artwork. Keep those on your PC.",
+                    "" }));
+                return;
+            }
             File.WriteAllText(Path.Combine(tex, "Faces", "README.txt"), string.Join("\r\n", new[] {
                 "Pictures of the extra drivers on the NASCAR Racing driver select screen.",
                 "",

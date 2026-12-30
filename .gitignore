@@ -17,3 +17,7 @@ dist/
 docs/BUGS.md
 docs/findings/NASCAR_PLAN.md
 docs/findings/WHEEL_DATA.md
+
+# Start-Relay.bat's private Python
+relay/python/
+relay/python.zip

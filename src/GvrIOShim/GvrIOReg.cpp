@@ -48,6 +48,9 @@ static const PrivRegDefault kDefaults[] = {
     { "GlobalVR\\NASCAR", "AttractAudioCounter", "0" },
     { "GlobalVR\\NASCAR", "MusicVolume", "70" },
     { "GlobalVR\\NASCAR", "SimpleAttract", "0" },
+    // the picture behind the 1.5 menus, a file in Shell\Textures; without a name they are black
+    { "GlobalVR\\NASCAR", "bgImage", "Background01" },
+    { "GlobalVR\\NASCAR", "bgCareerImage", "Background03" },
     // never empty: the shell's startup check parses them (NASCAR_FINDINGS 11.4)
     { "GlobalVR\\NASCAR", "UpTimeStart", "%NOW%" },
     { "GlobalVR\\NASCAR", "UpTimeEnd", "%NOW%" },

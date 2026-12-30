@@ -18,6 +18,7 @@ struct NetSettings {
     int players;               // host: players including the host, 2-10
     std::string track, series; // host: the race everyone drives
     int laps;
+    std::string root;          // install folder
 };
 
 // Builds the race's arguments after "-mode multi ..." (track, series if installed, own car, laps,

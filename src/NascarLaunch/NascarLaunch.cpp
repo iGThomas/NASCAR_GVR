@@ -45,6 +45,7 @@
 #include <tlhelp32.h>
 #include <dxgi1_6.h>
 #include "NascarNet.h"
+#include "OnlineAsk.h"
 
 #pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "dxguid.lib")
@@ -535,6 +536,7 @@ static void store_set(const char* name, const std::string& value)
     WritePrivateProfileStringA("GlobalVR\\NASCAR", name, q.c_str(), path);
 }
 
+static DWORD shell_stamp(const char* amPlayer);
 static void apply_settings(const Settings& s)
 {
     char n[32];
@@ -553,7 +555,11 @@ static void apply_settings(const Settings& s)
             if (ch >= 32 && ch < 127 && ch != '|' && ch != ';' && ch != '"') name += (char)ch;
         }
         while (!name.empty() && name[0] == ' ') name.erase(0, 1);
-        store_set("PlayerName", name);
+        // Team Racing's menus take PlayerName for a player who logged in, and then never show "Join now"
+        char race[MAX_PATH]; snprintf(race, sizeof race, "%s\\Game\\NASCAR_GVR.exe", g_root);
+        bool team = shell_stamp(race) == 0x4C7EC23F;
+        store_set("PlayerName", team ? std::string() : name);
+        if (team) store_set("LobbyName", name);
     }
     store_set("cmd", compose_cmd(s));
     logf("settings -> nascar_registry.ini: %dx%d %s, cmd=\"%s\"", s.width, s.height,
@@ -630,6 +636,58 @@ static void apply_menu_textures(void)
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
 }
 
+// The operator menu's pages (Shell\OPERATOR_MENUS\XML) name other pages by full path. After the game folder was moved
+// they still named the old place, and opening one of them froze the menus. Every "X:\...\Shell\" in front of a menu
+// folder is set to this install's Shell folder; a file is written only when something in it changes.
+static size_t repoint_menu_paths(std::string& t, const std::string& shell)
+{
+    static const char* const kNext[] = { "Operator_Menus\\", "Bin\\", "InstantOnline\\" };
+    size_t changed = 0;
+    for (size_t gt = t.find('>'); gt != std::string::npos; gt = t.find('>', gt + 1)) {
+        size_t a = gt + 1;
+        if (a + 3 >= t.size() || !isalpha((unsigned char)t[a]) || t[a + 1] != ':' || t[a + 2] != '\\') continue;
+        size_t end = t.find_first_of("<>\r\n", a);
+        if (end == std::string::npos) break;
+        for (size_t p = a + 2; p + 7 <= end; p++) {
+            if (_strnicmp(&t[p], "\\Shell\\", 7) != 0) continue;
+            size_t next = p + 7; bool menu = false;
+            for (int i = 0; i < 3; i++) menu = menu || _strnicmp(t.c_str() + next, kNext[i], strlen(kNext[i])) == 0;
+            if (!menu) continue;
+            if (t.compare(a, next - a, shell) != 0) { t.replace(a, next - a, shell); changed++; }
+            break;
+        }
+    }
+    return changed;
+}
+
+static void repair_menu_paths(void)
+{
+    char dir[MAX_PATH], pat[MAX_PATH];
+    snprintf(dir, sizeof(dir), "%s\\Shell\\OPERATOR_MENUS\\XML", g_root);
+    snprintf(pat, sizeof(pat), "%s\\*.xml", dir);
+    // the installer writes these files as UTF-8
+    wchar_t w[MAX_PATH]; char u8[MAX_PATH * 3];
+    if (!MultiByteToWideChar(CP_ACP, 0, g_root, -1, w, MAX_PATH) ||
+        !WideCharToMultiByte(CP_UTF8, 0, w, -1, u8, sizeof(u8), NULL, NULL)) return;
+    const std::string shell = std::string(u8) + "\\Shell\\";
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    int files = 0, failed = 0;
+    do {
+        char path[MAX_PATH], tmp[MAX_PATH]; std::string t;
+        snprintf(path, sizeof(path), "%s\\%s", dir, fd.cFileName);
+        snprintf(tmp, sizeof(tmp), "%s.new", path);
+        if (!read_whole(path, t) || !repoint_menu_paths(t, shell)) continue;
+        FILE* f = fopen(tmp, "wb");
+        bool ok = f && fwrite(t.data(), 1, t.size(), f) == t.size();
+        if (f) ok = fclose(f) == 0 && ok;
+        ok = ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+        if (ok) files++; else { failed++; DeleteFileA(tmp); }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    if (files || failed) logf("operator menu: the game folder was moved - %d page(s) corrected, %d could not be written", files, failed);
+}
+
 // Anark Client 3.0 preferences (GvrShell.reg's HKCU part) - per-user, no rights needed.
 static void ensure_anark_prefs(void)
 {
@@ -650,8 +708,8 @@ static void ensure_anark_prefs(void)
 //
 // [Multiplayer] Mode=lobby links the menus through the relay: the link plug-in goes back into the
 // shell's plug-in list (the installer takes it out, because the original GvrLinking.dll hangs the
-// menus without IPX). Only with the relay GvrLinking.dll in place, and only for NASCAR Racing 1.1;
-// any other mode takes the plug-in out again, so single-player menus stay exactly as before.
+// menus without IPX). Only with the relay GvrLinking.dll in place, and only for NASCAR Racing 1.1
+// and 1.5 (Team Racing 2.0.2 is untested); any other mode takes the plug-in out again, so single-player menus stay exactly as before.
 static void apply_link_plugin(bool lobby, const char* amPlayer)
 {
     char cfg[MAX_PATH], dll[MAX_PATH], plug[MAX_PATH];
@@ -663,9 +721,13 @@ static void apply_link_plugin(bool lobby, const char* amPlayer)
     const char* tag = "<GvrLinkingPlugIn />";
     size_t at = xml.find(tag);
     bool ours = read_whole(dll, bin) && bin.find("relay link for the menus") != std::string::npos;
-    bool want = lobby && ours && PathFileExistsA(plug) && !is_teamracing_shell(amPlayer);
+    // 1.5 and Team Racing have the same menu player, so the race tells them apart (link stamp)
+    char race[MAX_PATH]; snprintf(race, sizeof race, "%s\\Game\\NASCAR_GVR.exe", g_root);
+    DWORD game = shell_stamp(race);
+    bool linkable = !is_teamracing_shell(amPlayer) || game == 0x48B849A6 || game == 0x4C7EC23F;
+    bool want = lobby && ours && PathFileExistsA(plug) && linkable;
     if (lobby && !want)
-        logf("multiplayer lobby: not available (%s)", is_teamracing_shell(amPlayer) ? "NASCAR Racing 1.1 only for now"
+        logf("multiplayer lobby: not available (%s)", !linkable ? "not known for this version of the game"
              : !ours ? "Shell\\bin\\GvrLinking.dll is not the relay link" : "GvrLinkingPlugIn.dll missing");
     if (want == (at != std::string::npos)) {
         if (want) logf("multiplayer lobby: link plug-in on");
@@ -1726,6 +1788,58 @@ static void check_blocked_files(ULONGLONG sessionMs)
     MessageBoxA(NULL, msg.c_str(), g_title, MB_ICONWARNING | MB_OK);
 }
 
+// The menus' last page (Launch_Game.am) starts the race. A page that loads while another window is in front stays
+// paused in the 1.5 and Team Racing menus, so a player who switched windows in the lobby never joined the race and
+// the others waited in vain. When that page has waited 1.5 s behind another window and no race runs, the menus get
+// the "you are active" message. The player keeps the window they are in.
+static int InternalGetWindowText_a(HWND h, char* out, int n)
+{
+    wchar_t w[128] = L"";
+    int len = InternalGetWindowText(h, w, 128);
+    out[0] = 0;
+    if (len > 0) { WideCharToMultiByte(CP_ACP, 0, w, len > n - 1 ? n - 1 : len, out, n - 1, NULL, NULL); out[len > n - 1 ? n - 1 : len] = 0; }
+    return len;
+}
+struct LaunchPage { DWORD pid; HWND hwnd; };
+static BOOL CALLBACK launch_page_cb(HWND h, LPARAM lp)
+{
+    LaunchPage* lpg = (LaunchPage*)lp;
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    if (pid != lpg->pid) return TRUE;
+    char cls[64] = "", title[64] = "";
+    GetClassNameA(h, cls, sizeof cls);
+    if (strcmp(cls, "AnarkMediaPlayer") != 0) return TRUE;
+    if (InternalGetWindowText_a(h, title, sizeof title) && strncmp(title, "Launch_Game.am", 14) == 0) { lpg->hwnd = h; return FALSE; }
+    return TRUE;
+}
+static bool child_race_runs(DWORD shellPid)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return true;          // unknown: leave the menus alone
+    PROCESSENTRY32 pe = { sizeof pe };
+    bool found = false;
+    for (BOOL ok = Process32First(snap, &pe); ok && !found; ok = Process32Next(snap, &pe))
+        found = pe.th32ParentProcessID == shellPid && _stricmp(pe.szExeFile, "NASCAR_GVR.exe") == 0;
+    CloseHandle(snap);
+    return found;
+}
+static void wake_launch_page(DWORD shellPid)
+{
+    static DWORD since = 0;
+    static bool done = false;
+    LaunchPage lpg = { shellPid, NULL };
+    EnumWindows(launch_page_cb, (LPARAM)&lpg);
+    if (!lpg.hwnd) { since = 0; done = false; return; }     // another page: ready for the next race start
+    if (done) return;
+    if (!since) { since = GetTickCount() | 1; return; }
+    if (GetTickCount() - since < 1500) return;
+    done = true;
+    DWORD front = 0; GetWindowThreadProcessId(GetForegroundWindow(), &front);
+    if (front == shellPid || child_race_runs(shellPid)) return;
+    PostMessageA(lpg.hwnd, WM_ACTIVATEAPP, TRUE, 0);
+    logf("race start: the menus were behind another window and paused - woken");
+}
+
 static DWORD run(const char* exe, const char* args, const char* cwd, bool wait, const Settings& s,
                  const char* preload = NULL, const char* selfLoadFallback = NULL)
 {
@@ -1772,6 +1886,7 @@ static DWORD run(const char* exe, const char* args, const char* cwd, bool wait, 
             EnumWindows(untopmost_cb, (LPARAM)&tc);
             if (s.borderless) { EnumWindows(borderless_cb, (LPARAM)&s); keep_race_above_shell(); }
             if (!foreground_is_game()) restore_taskbar();
+            wake_launch_page(pi.dwProcessId);
         }
         GetExitCodeProcess(pi.hProcess, &code);
         logf("exited with code %lu", code);
@@ -2025,6 +2140,11 @@ static unsigned long mp_launch(const std::string& args)
     return code;
 }
 
+static int ask_yes_no(const char* text, const char* title)
+{
+    return MessageBoxA(NULL, text, title, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST);
+}
+
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int)
 {
     check_folder_name();                       // before any ANSI file name is used
@@ -2083,7 +2203,12 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int)
         }
     }
     check_install(s);
-    std::string mpMode = ini_str("Multiplayer", "Mode", "off");
+    char askedMode[16] = "";
+    if (s.mode != "race") {
+        OnlineAnswer a = online_first_start(g_ini, g_title, ask_yes_no, askedMode, sizeof askedMode);
+        if (a != ONLINE_NOT_ASKED) logf("online question: %s%s", askedMode, a == ONLINE_NOT_SAVED ? " (could not be saved, asked again next time)" : "");
+    }
+    std::string mpMode = askedMode[0] ? askedMode : ini_str("Multiplayer", "Mode", "off");
     for (size_t i = 0; i < mpMode.size(); i++) mpMode[i] = (char)tolower((unsigned char)mpMode[i]);
     const bool mp = mpMode == "host" || mpMode == "join";
 
@@ -2092,6 +2217,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int)
     apply_race_graphics();
     apply_hud_text(s);
     ensure_anark_prefs();
+    if (s.mode != "race" && !mp) repair_menu_paths();
 
     char gameDir[MAX_PATH], shellDir[MAX_PATH], amPlayer[MAX_PATH], shellAm[MAX_PATH], gameExe[MAX_PATH];
     snprintf(gameDir,  sizeof(gameDir),  "%s\\Game", g_root);
@@ -2120,6 +2246,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR cmdline, int)
         // [Multiplayer]: a linked race, straight in (no menus); NascarNet.cpp does the lobby and relay
         NetSettings ns;
         ns.mode        = mpMode;
+        ns.root        = g_root;
         ns.relay       = ini_str("Multiplayer", "Relay", "");
         ns.room        = ini_str("Multiplayer", "Room", "");
         ns.hostAddress = ini_str("Multiplayer", "HostAddress", "");

@@ -13,10 +13,11 @@ Where a change has a setting, it is in `nascar_settings.ini`, and the original b
 
 | Change | Original arcade | Setting |
 |---|---|---|
-| Online multiplayer: races over the internet through a relay server, with no router setup, or on the same network. Straight into a race, in both games. See `docs/MULTIPLAYER.md`. | Linked cabinets on one arcade network only. The menus' link used IPX, which Windows no longer has. | `[Multiplayer] Mode = host / join`, `Relay`, `Room`, `Players`, `HostAddress`. `Mode = off` is the original. |
+| Online multiplayer: races over the internet through a relay server, with no router setup, or on the same network. Straight into a race, in all games. See `docs/MULTIPLAYER.md`. | Linked cabinets on one arcade network only. The menus' link used IPX, which Windows no longer has. | `[Multiplayer] Mode = host / join`, `Relay`, `Room`, `Players`, `HostAddress`. `Mode = off` is the original. |
+| The first start of a new install asks once if you want to play online. | Linked cabinets were always linked | `[Multiplayer] Mode` |
 | Menu texture editor: `Tools\GvrMenuTextures.exe` shows every menu texture and replaces it with your own. Replacements are kept in `Shell\Mods` and survive updates. See [MENU_TEXTURES.md](MENU_TEXTURES.md). | Textures could only be changed by editing the scene files by hand, and an update undid it. | None |
 | Race graphics options: `AITextureSize`, `EnvironmentMap`, `CompressedTextures`, `DynamicLighting` and `MaxVisibleCars` (5 to 48). They are written into the race's player profile at every start. | Fixed in the player profile | `[Graphics]`. The defaults are the arcade's values, except `AITextureSize=0`. The disc's paints are 512 anyway, and 0 also stops custom paint crashing on computer cars. |
-| Most detailed car models at every distance. The car body and crash debris always use their best model. Tyres, driver and shadows keep their steps. The lists are made from the disc's own model lists at install time. | Cars switch to simpler 3D models with distance | `[Graphics] MaxCarDetail=true` |
+| Most detailed car models at every distance. The car body and crash debris always use their best model. Tyres, driver and shadows keep their steps. The lists are made from the disc's own model lists at install time. NASCAR Racing 1.1 only. | Cars switch to simpler 3D models with distance | `[Graphics] MaxCarDetail=true` |
 | Per-car rims: the race reads `<paint folder>\<paint name>rims.bmp` (256 x 256) after the shared `wcrims.bmp`. Blue rims for the #2 car come with the game: `Dodge\2\2-01\2-01rims.bmp`. | Every car used the same grey rims | None |
 | Race text (place, lap, speed, lap times) grows with the screen. The launcher sizes the race fonts at every start. The original `HUD.ini` is kept as `HUD.ini.oem`. | Fonts of a fixed size, so the text got smaller on bigger screens | `[Display] HudText` |
 | Coin mode for home-built cabinets: keys or USB buttons act as coin slots and a service button. Credits, prices, earnings and the operator's coin pages work without a GlobalVR I/O board. See `docs/ARCADE.md`. | GlobalVR I/O board and coin monitor program | `[Coin] Enabled = true`. Off by default, so Free Play does not change. |
@@ -43,8 +44,11 @@ Where a change has a setting, it is in `nascar_settings.ini`, and the original b
 | Logitech G920 and Xbox G923: only the centring spring could be felt. The arcade puts each force in the effect's gain. | A second style plays every force at full gain and each knock as its own push | `[Wheel] ForceStyle` |
 | Force feedback could stay off after the game lost and regained the wheel, for example after Alt+Tab | Running effects are sent again when the wheel is taken back | None |
 | Transmission screen ignored a PC wheel when the first menu message came before the wheel was found | Menu selection moves to the shim as soon as a PC wheel or pedal box is found | None |
+| After the game folder was moved, pages of the operator menu froze the menus in NASCAR Racing 1.1 and 1.5. The pages kept the old folder. | The launcher corrects the pages at every start | None |
+| NASCAR Racing 1.5 and Team Racing need a helper file that Windows finds by its full folder name. That name is wrong after the game folder was moved. | The menus use the helper file in their own folder. *In memory.* | None |
 | Front end start-up could wait for a slow controller scan. Some USB devices answer slowly. | The scan runs in the background. Start-up waits for it at most 3 s. | None |
 | Front end crashed while closing, with exit code 0xC0000005 in the log | The shim's I/O-board watchdog stops when `GvrIO_oem.dll` is unloaded | None |
+| Menus crashed while closing when online play was on | The online link stays loaded until the menus have closed | None |
 | Database password of the original cabinet written to the log | Password masked in `gvrsqlite.log` | None |
 | Nightly restart prompt restarted the PC | `NASCARPlugIn.dll` patched in the file: the restart check always answers "not yet". The shim also blocks `shutdown.exe` and the Windows restart calls *in memory*. | None |
 
@@ -68,6 +72,7 @@ Gamepad and PC wheel support, the horn stopping on release, the private registry
 
 | Problem on a PC | Fix | Setting or switch |
 |---|---|---|
+| The database layer writes messages to the Windows Application log under the name `GVR`, which Windows did not know | The installer registers the name, as for Team Racing | None |
 | Attract never loaded on Windows set to a day/month date format, for example Dutch, German or Japanese | The shim runs the front end with US region settings. *In memory.* | `GVRIOSHIM_NO_LOCALE_FIX=1` turns it off |
 | Race picture blurry on screens wider than 4096 pixels, for example 5120x1440 | The shim accepts display modes up to 16384 pixels. *In memory.* | None |
 | PC wheel with pedals, a gear shifter, a separate rim or button boxes on their own USB cables was ignored. Only one controller was read. | All are read together and set up automatically | Overrides under `[Wheel]` |
@@ -81,7 +86,12 @@ The menus run on the same player program as Team Racing. Its fixes for Alt+Tab, 
 
 | Change or problem | What this version does | Setting |
 |---|---|---|
-| Free play, all eight tracks and all 17 drivers enabled, in-race engine volume 100 | Coin-op pricing, no driver or track enabled and engine volume 0 in the shipped database. Without an enabled driver the driver screen never finished loading. | Operator menu |
+| Free play, all eight tracks and all drivers enabled, in-race engine volume 100 | Coin-op pricing, no driver or track enabled and engine volume 0 in the shipped database. Without an enabled driver the driver screen never finished loading. | Operator menu |
+| Driver select offers all 29 cars on the disc. Five drivers were hidden in the US menus: Casey Mears, Jeff Burton, Reed Sorenson, Bobby Labonte and Brian Vickers. Twelve more had no place in the menus: Kasey Kahne, Mark Martin, Clint Bowyer, Jamie McMurray, Elliott Sadler, David Ragan, Michael Waltrip, David Reutimann, Kyle Petty, Dario Franchitti, Sam Hornish Jr. and Patrick Carpentier. | 12 drivers. The other 17 race only as opponents. `NASCAR_Selection.am` patched, original kept as `*.oem`. | `[Cabinet] ExtraDrivers = true`, and `false` for the original 12 |
+| Pictures of the twelve drivers without a place in the menus are built on the player's PC from the disc's own files. Kasey Kahne's portrait is on the disc. Clint Bowyer and David Ragan get theirs from NASCAR Team Racing when it is installed. The others show a frame with the name and number. | None | Replace a file in `Shell\Textures\Faces`, `Names`, `Numbers` or `Cars`. Updates keep it. `Shell\Textures\Faces\README.txt` |
+| The picture behind the menus is shown | Black background: the disc does not name the picture | None |
+| Arcade lobby over the internet, as in NASCAR Racing 1.1. Lobby cards show each player's name and car. The added drivers show their number, because the disc has no lobby picture of their cars. NASCAR Racing 1.5 has rooms of its own. | Linked cabinets on one arcade network, over IPX, which Windows no longer has | `[Multiplayer] Mode = lobby`, `Relay`, `Room`, `PlayerName`. `Mode = off` is the original. |
+| The menus stay usable after the Monitor Resolution and Factory Settings pages of the operator menu | Both pages start a cabinet screen tool and wait for it. On a PC the menus never came back. | None |
 | Menus stopped at the dongle check | The shim answers version 1.5 | None |
 | Menus stopped at the I/O board check | The shim answers for the missing board | None |
 | Start-up waited 45 s for cabinet hardware | `Shell.am`: two waits of 0.5 s | None |
@@ -107,6 +117,7 @@ Online play over the relay is for NASCAR Racing 1.1 only.
 | Name-entry screens move one slot per press on keyboard and pad, or follow a PC wheel's position | The cabinet wheel position picks the slot | None |
 | Free play, all six tracks enabled, in-race engine volume 100 | Coin-op pricing, tracks set by the operator, engine volume 0 in the shipped database | Operator menu |
 | The game never restarts the PC | A nightly "restart scheduled" countdown, then `shutdown.exe -r -f`, which restarts Windows | None |
+| Arcade lobby over the internet, as in NASCAR Racing 1.1. Lobby cards show each player's name, car and team color. NASCAR Team Racing has rooms of its own. | Linked cabinets on one arcade network, over IPX, which Windows no longer has | `[Multiplayer] Mode = lobby`, `Relay`, `Room`, `PlayerName`. `Mode = off` is the original. |
 | Kevin Harvick (#29, Richard Childress Racing) is a playable driver again, in his Shell-Pennzoil car. He shows at driver select, can be switched on or off on the operator Drivers page like every other driver, and shows as car 29 on the high-score screens. | Removed: skipped at driver select. The Drivers page always showed "Disable" and refused changes. Car 29 was a fantasy AI car (#100 "Drafty", GlobalVR #53 paint), shown as 100 in high scores. | Operator menu, Drivers page: set Harvick to Disable for the original line-up. Scenes `NASCAR_Selection.am`, `NASCAR_Attract.am`, `OPERATOR_MENUS\Operator.am` patched. `29.veh` edited. `29-01.dds` rebuilt by the installer from the menus' own picture of his car (`Shell\Textures\CarSkin29.jpg`). Originals kept as `*.oem`. A custom `29-01.dds` is left alone. |
 
 Tiger Fists is mastered about 15 dB quieter than the other songs, so it is hard to hear over the engine.
@@ -131,6 +142,7 @@ Tested: MP3, 44.1 kHz, stereo, 128 and 320 kbps. Not tested: 48 kHz, mono, varia
 | OpenGL greyed out on drivers that list only the newer extension names | The shim adds the old names (`GL_EXT_bgra`, `GL_WIN_swap_hint`, `GL_ARB_multitexture`, `GL_EXT_texture_env_combine`) for hardware OpenGL 1.3 or newer, which has these built in. *In memory.* | `GVRIOSHIM_NO_GL_FIX=1` turns it off |
 | Start-up took about 23 s: a fixed 15 s wait for the cabinet's I/O board to boot | `Shell.am`: wait 0.5 s, the same as NASCAR Racing 1.1. Start to attract takes about 9 s. | None |
 | Start-up froze when another window had the focus during loading | Cabinet display tweaks (`nvcpl`, `GammaSet`) are skipped and no longer pause the player (`Shell.am`) | None |
+| The race starts after the lobby even when another window is in front. NASCAR Racing 1.5 has this fix too | The menus stayed paused behind the other window, and the race never started | None |
 | Attract loop crashed at its third slide | The shim answers the IO-board messages a PC has no board for | None |
 | Attract script error every frame, because cabinet-to-cabinet linking is not installed | `NASCAR_Attract.am` checks for a missing packet | None |
 | Menu music silent: cabinet path `C:\NASCAR\Shell\Audio` | The shim points it at the install folder. *In memory.* | None |

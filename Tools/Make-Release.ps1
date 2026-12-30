@@ -31,7 +31,7 @@ $files = @(
     "Deploy-2.0.2\PLUSDE.dll", "Deploy-2.0.2\GvrSqlite.dll", "Deploy-2.0.2\sqlite3.dll", "Deploy-2.0.2\game.db",
     "Deploy-2.0.2\AKLogShim.dll",
     # NASCAR Racing 1.5 (1.5 disc): the Team Racing installer with -Edition 1.5, and its files above
-    "Patches\nascar-15-bytepatches.txt", "Deploy-1.5\game.db",
+    "Patches\nascar-15-bytepatches.txt", "Patches\extra-drivers-15.txt", "Deploy-1.5\game.db",
     # both
     "Tools\unshield.exe", "Tools\Fix-GvrDirNames.ps1", "Tools\Check-DotNet11.ps1",
     "src\GvrIOShim\build\GvrIO.dll",

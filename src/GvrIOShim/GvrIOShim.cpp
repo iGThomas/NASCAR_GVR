@@ -1379,7 +1379,7 @@ static void map_link_address(void)
     logf("linked race: -client address mapped to the local link (%.24s)", p);
 }
 
-// Linked race, 1.1: each car's label is sprintf(buf, "*%s %d" (server) / "%s %d", "Driver", -playernumber)
+// Linked race, 1.1 (1.5 and 2.0.2 at other addresses): each car's label is sprintf(buf, "*%s %d" (server) / "%s %d", "Driver", -playernumber)
 // in NetComm setup (0x465D00), then handed to the network layer, so the others see it too. With
 // [Multiplayer] PlayerName set, the three immediates point at "*%s" / "%s" and the name instead (both formats
 // are used only here). Same rules as the launcher: 15 characters, no | ; ". Empty = "Driver N" as before.
@@ -1398,16 +1398,28 @@ static void patch_player_name(void)
     g_playerName[n] = 0;
     if (!n) return;
     if ((BYTE*)GetModuleHandleA(NULL) != (BYTE*)0x00400000) return;
-    struct Site { DWORD at; BYTE op; DWORD was; DWORD now; } sites[] = {
+    struct Site { DWORD at; BYTE op; DWORD was; DWORD now; } sites11[] = {
         { 0x00466001, 0xBE, 0x0072F8C8, (DWORD)(ULONG_PTR)g_fmtServer },   // mov esi, "*%s %d"
         { 0x00466008, 0xBE, 0x0072F8C0, (DWORD)(ULONG_PTR)g_fmtClient },   // mov esi, "%s %d"
         { 0x00466018, 0x68, 0x0072BC88, (DWORD)(ULONG_PTR)g_playerName },  // push "Driver"
+    }, sites15[] = {
+        { 0x00467461, 0xBE, 0x0072EC58, (DWORD)(ULONG_PTR)g_fmtServer },
+        { 0x00467468, 0xBE, 0x0072EC50, (DWORD)(ULONG_PTR)g_fmtClient },
+        { 0x00467478, 0x68, 0x0072AD08, (DWORD)(ULONG_PTR)g_playerName },
+    }, sites20[] = {
+        { 0x00468473, 0xBE, 0x00733180, (DWORD)(ULONG_PTR)g_fmtServer },
+        { 0x0046847A, 0xBE, 0x00733178, (DWORD)(ULONG_PTR)g_fmtClient },
+        { 0x0046848A, 0x68, 0x0073146C, (DWORD)(ULONG_PTR)g_playerName },
     };
+    const BYTE* base = (const BYTE*)0x00400000;
+    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+    DWORD stamp = nt->FileHeader.TimeDateStamp;
+    Site* sites = stamp == 0x48B849A6 ? sites15 : stamp == 0x4C7EC23F ? sites20 : sites11;
     __try {
         for (int i = 0; i < 3; i++) {
             BYTE* p = (BYTE*)(ULONG_PTR)sites[i].at;
             if (p[0] != sites[i].op || *(DWORD*)(p + 1) != sites[i].was) {
-                logf("player name: bytes differ at %p - not the NASCAR Racing 1.1 race, label stays \"Driver N\"", p);
+                logf("player name: bytes differ at %p - not a known race build, label stays \"Driver N\"", p);
                 return;
             }
         }

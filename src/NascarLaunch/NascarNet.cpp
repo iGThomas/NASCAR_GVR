@@ -384,6 +384,27 @@ static bool clean_room(const std::string& in, char* out)
     return n > 0;
 }
 
+// NASCAR Racing 1.5 and 1.1 have different races and driver lists, so 1.5 gets rooms of its own on the relay:
+// "15-<room>", and for a long name its first 7 characters plus a checksum of the whole name.
+static void room_for_disc(const char* root, char* room)
+{
+    char exe[MAX_PATH]; _snprintf(exe, sizeof exe, "%s\\Game\\NASCAR_GVR.exe", root); exe[sizeof exe - 1] = 0;
+    FILE* f = fopen(exe, "rb");
+    if (!f) return;
+    unsigned char h[1024] = { 0 };
+    size_t n = fread(h, 1, sizeof h, f); fclose(f);
+    unsigned pe = *(unsigned*)(h + 0x3C);
+    if (n < 0x40 || pe > sizeof h - 12 || *(unsigned*)(h + pe + 8) != 0x48B849A6) return;
+    char out[32];
+    if (strlen(room) <= 12) _snprintf(out, sizeof out, "15-%s", room);
+    else {
+        unsigned sum = 2166136261u;
+        for (const char* c = room; *c; c++) sum = (sum ^ (unsigned char)*c) * 16777619u;
+        _snprintf(out, sizeof out, "15-%.7s%05x", room, sum & 0xFFFFF);
+    }
+    strcpy(room, out);
+}
+
 static int fail_box(const std::string& why)
 {
     g_log("multiplayer: %s", why.c_str());
@@ -420,6 +441,7 @@ int net_run(const NetSettings& ns, NetRaceArgsFn raceArgs, NetLaunchFn launch, N
 
     char room[kRoomLen + 1];
     if (!clean_room(ns.room, room)) strcpy(room, "public");   // no Room = the shared public room
+    room_for_disc(ns.root.c_str(), room);
     WSADATA wd;
     if (WSAStartup(MAKEWORD(2, 2), &wd) != 0) return fail_box("Windows networking could not start.");
 

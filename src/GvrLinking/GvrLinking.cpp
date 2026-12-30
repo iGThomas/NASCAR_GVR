@@ -308,7 +308,7 @@ static void deliver(int cab, const char* data, int len)
 {
     // fill the table entry the plug-in reads, then call it without holding our lock
     EnterCriticalSection(&g_cs);
-    if (g_suspended || !g_cb || cab < 0 || cab >= kCabs) { LeaveCriticalSection(&g_cs); return; }
+    if (g_stop || g_suspended || !g_cb || cab < 0 || cab >= kCabs) { LeaveCriticalSection(&g_cs); return; }
     g_fromCab[cab]++;
     DWORD now = GetTickCount();
     if (g_logPath[0] && (g_fromCab[cab] <= 2 || now - g_lastRecvLog > 10000)) {
@@ -386,6 +386,30 @@ static void send_data(int dst, int dir, const char* payload, int n)
     g_up++;
 }
 
+// The three games have different races and driver lists, so 1.5 and Team Racing 2.0 get rooms of their own on the
+// relay: "15-<room>" and "20-<room>", and for a long name its first 7 characters plus a checksum of the whole name.
+static void room_for_disc(const char* root, char* room)
+{
+    char exe[MAX_PATH]; _snprintf(exe, sizeof exe, "%s\\Game\\NASCAR_GVR.exe", root); exe[sizeof exe - 1] = 0;
+    FILE* f = fopen(exe, "rb");
+    if (!f) return;
+    unsigned char h[1024] = { 0 };
+    size_t n = fread(h, 1, sizeof h, f); fclose(f);
+    unsigned pe = *(unsigned*)(h + 0x3C);
+    if (n < 0x40 || pe > sizeof h - 12) return;
+    unsigned stamp = *(unsigned*)(h + pe + 8);
+    const char* disc = stamp == 0x48B849A6 ? "15" : stamp == 0x4C7EC23F ? "20" : NULL;
+    if (!disc) return;
+    char out[32];
+    if (strlen(room) <= 12) _snprintf(out, sizeof out, "%s-%s", disc, room);
+    else {
+        unsigned sum = 2166136261u;
+        for (const char* c = room; *c; c++) sum = (sum ^ (unsigned char)*c) * 16777619u;
+        _snprintf(out, sizeof out, "%s-%.7s%05x", disc, room, sum & 0xFFFFF);
+    }
+    strcpy(room, out);
+}
+
 static DWORD WINAPI net_thread(LPVOID)
 {
     char ini[MAX_PATH], mode[32], relay[256], room[64];
@@ -410,6 +434,7 @@ static DWORD WINAPI net_thread(LPVOID)
         if (isalnum((unsigned char)ch) || ch == '-' || ch == '_') roomKey[rn++] = ch;
     }
     if (!rn) strcpy(roomKey, "public");          // no Room = the shared public lobby
+    room_for_disc(g_root, roomKey);
     WSADATA wd;
     if (WSAStartup(MAKEWORD(2, 2), &wd) != 0) { logf("link: WSAStartup failed"); return 0; }
     char host[256]; strcpy(host, relay);
@@ -537,6 +562,10 @@ bool GvrLinking::SetPacketReceiveCallback(void* (__cdecl* cb)(int, sGvrPacket*))
     bool start = !g_started; g_started = true;
     LeaveCriticalSection(&g_cs);
     if (start) {
+        // The menus unload this DLL while they close, with the thread still running: it crashed in unloaded code.
+        // Pinned, the DLL stays until the process ends.
+        HMODULE self;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)&net_thread, &self);
         HANDLE h = CreateThread(NULL, 0, net_thread, NULL, 0, NULL);   // not waited on (loader lock safe)
         if (h) CloseHandle(h);
     }

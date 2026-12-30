@@ -1,0 +1,18 @@
+# systemd service for the relay. Installing it: see README.md, "Linux without Docker".
+[Unit]
+Description=NASCAR GVR relay server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /opt/nascar-relay/nascar_relay.py
+Environment=RELAY_PORT=22600 RELAY_MAX_ROOMS=100 RELAY_RATE_KBPS=2048
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

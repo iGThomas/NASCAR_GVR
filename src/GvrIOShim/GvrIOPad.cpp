@@ -1127,11 +1127,40 @@ static HRESULT WINAPI hook_CoCreateInstance(REFCLSID c, void* outer, DWORD ctx, 
     return g_realCoCreateInstance(c, outer, ctx, r, pv);
 }
 
+// The 1.5 / 2.0.2 AMPlayer.exe crashes at start without that logger. Windows finds it by the full path the installer
+// registered, which is wrong once the game folder was moved, or after another install was removed. So the stand-in
+// next to this DLL (Shell\bin\AKLogShim.dll) is used first, and the registered one only when that file is missing.
+static HRESULT WINAPI hook_CoCreateOwnLog(REFCLSID c, void* outer, DWORD ctx, REFIID r, void** pv)
+{
+    if (!IsEqualCLSID(c, kCLSID_AKLog2) || outer || !pv) return g_realCoCreateInstance(c, outer, ctx, r, pv);
+    char path[MAX_PATH] = { 0 };
+    GetModuleFileNameA(g_self, path, MAX_PATH);
+    char* slash = strrchr(path, '\\');
+    if (slash && slash - path < MAX_PATH - 16) strcpy(slash + 1, "AKLogShim.dll");
+    typedef HRESULT (WINAPI *PFN_GetClass)(REFCLSID, REFIID, void**);
+    HMODULE m = LoadLibraryA(path);
+    PFN_GetClass get = m ? (PFN_GetClass)GetProcAddress(m, "DllGetClassObject") : NULL;
+    IClassFactory* f = NULL;
+    HRESULT hr = get ? get(c, IID_IClassFactory, (void**)&f) : REGDB_E_CLASSNOTREG;
+    if (SUCCEEDED(hr) && f) { hr = f->CreateInstance(NULL, r, pv); f->Release(); }
+    static LONG s_logged = 0;
+    if (!InterlockedExchange(&s_logged, 1))
+        shim_log("taming: AKLog2 from this install (%s): %s (hr %08lX)", path, SUCCEEDED(hr) ? "ok" : "failed, trying the registered one", hr);
+    return SUCCEEDED(hr) ? hr : g_realCoCreateInstance(c, outer, ctx, r, pv);
+}
+
 static void taming_hook_aklog(void)
 {
     const BYTE* host = (const BYTE*)GetModuleHandleA(NULL);
     const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(host + ((const IMAGE_DOS_HEADER*)host)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != 0x46AFA277 || g_realCoCreateInstance) return;   // 1.1 AMPlayer.exe only
+    if (g_realCoCreateInstance) return;
+    if (nt->FileHeader.TimeDateStamp == 0x47C34847) {                                   // 1.5 and 2.0.2 AMPlayer.exe
+        early_note(patch_import(GetModuleHandleA(NULL), "ole32.dll", "CoCreateInstance",
+                                (void*)hook_CoCreateOwnLog, (void**)&g_realCoCreateInstance)
+                   ? "own AKLog2 ok" : "own AKLog2 FAILED (the registered one is used)");
+        return;
+    }
+    if (nt->FileHeader.TimeDateStamp != 0x46AFA277) return;                             // 1.1 AMPlayer.exe
     early_note(patch_import(GetModuleHandleA(NULL), "ole32.dll", "CoCreateInstance",
                             (void*)hook_CoCreateInstance, (void**)&g_realCoCreateInstance)
                ? "CoCreateInstance ok" : "CoCreateInstance FAILED (a registered AKLog2 would load)");
@@ -1556,7 +1585,7 @@ void pad_attach(HMODULE self, bool isShell)
     InitializeCriticalSection(&g_cs);
     wheel_attach();
     if (isShell) taming_hook_display();   // suppress the shell's cabinet display-mode launches
-    if (isShell) taming_hook_aklog();     // 1.1: never load a 2.0.2 AKLog2 stand-in
+    if (isShell) taming_hook_aklog();     // 1.1: no AKLog2 stand-in; 1.5 / 2.0.2: this install's own
     if (isShell) taming_hook_opengl();    // OpenGL not greyed out on drivers with new names only
     if (isShell) taming_hook_ddraw();     // DirectX device list: attached displays only, logged
     if (isShell) com_warm_up_start();     // COM ready before GvrParseXml.dll's .NET code runs

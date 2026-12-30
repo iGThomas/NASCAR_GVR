@@ -5,6 +5,9 @@ Every player's launcher talks only outward to this server over UDP. The host ope
 the other players join it by name, and the server passes the race packets between the
 host and each player. Python 3.8+, standard library only.
 
+  python3 nascar_relay.py                          run the server
+  python3 nascar_relay.py --check name-or-ip:port  test whether a server answers
+
 Settings (environment variables):
   RELAY_PORT        UDP port (default 22600)
   RELAY_MAX_ROOMS   rooms open at once (default 100)
@@ -316,9 +319,41 @@ def cleanup(sock, now):
         bucket.pop(a, None)
 
 
+def check(target):
+    """Asks a server for a room that does not exist. A working relay answers "no room"."""
+    host, _, port = target.partition(":")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.settimeout(2.0)
+    hello = (MAGIC + bytes([JOIN_HELLO, VERSION]) + b"relay-check").ljust(JOIN_HELLO_LEN, b"\0")
+    try:
+        addr = (socket.gethostbyname(host), int(port or 22600))
+    except (OSError, ValueError):
+        print("Cannot find a server named %s." % target)
+        return 1
+    for _ in range(3):
+        start = time.monotonic()
+        try:
+            sock.sendto(hello, addr)
+            data = sock.recvfrom(MAX_PACKET)[0]
+        except OSError:                                 # no answer, or the port is closed
+            continue
+        if data[:4] == MAGIC:
+            print("OK: the relay at %s answers in %d ms." % (target, (time.monotonic() - start) * 1000))
+            return 0
+    print("No answer from %s. Check that the relay runs and that UDP port %d is open." % (target, addr[1]))
+    return 1
+
+
 def main():
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("0.0.0.0", PORT))
+    try:
+        sock.bind(("0.0.0.0", PORT))
+    except OSError as e:
+        log("UDP port %d cannot be used, is the relay already running? (%s)" % (PORT, e))
+        return 1
+    if sys.platform == "win32":                         # no sleep mode while the server runs
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     sock.settimeout(1.0)
     log("NASCAR relay listening on UDP %d (max %d rooms, %d KB/s per player)" % (PORT, MAX_ROOMS, RATE // 1024))
     last_clean = time.monotonic()
@@ -342,6 +377,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        sys.exit(check(sys.argv[2]) if sys.argv[1:2] == ["--check"] and len(sys.argv) == 3 else main())
     except KeyboardInterrupt:
         sys.exit(0)

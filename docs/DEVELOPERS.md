@@ -41,7 +41,7 @@ Every finding with its explanation: [findings/](findings/README.md). Every chang
 | `src\GvrLinking` | `GvrLinking.dll` | The menus' cabinet link over the internet relay. The original used IPX. Used only with `[Multiplayer] Mode = lobby`. |
 | `src\GvrGlu` | `glu32.dll` | Makes the menus load `GvrIO.dll` at start. Every glu function passes on to Windows' own `glu32.dll`. |
 | `src\MenuTextures` | `GvrMenuTextures.exe` | The menu texture editor, and the `apply` step the launcher runs at start. |
-| `src\DriverArt` | `GvrDriverArt.exe` | Builds the pictures of the 19 extra drivers on the player's PC. |
+| `src\DriverArt` | `GvrDriverArt.exe` | Builds the pictures of the extra drivers (19 in v1.1, 12 of the 17 in 1.5) on the player's PC. |
 | `src\GvrDongleEmu` | | A software dongle back end. Research only, not installed. |
 | `src\Setup` | `Setup.exe` | The one-file download. Unpacks the package to a temporary folder, runs `Install-NASCAR.ps1`, then removes the folder. |
 

@@ -11,3 +11,8 @@
 *.exe binary
 *.db  binary
 *.ico binary
+
+# the relay server also runs on Linux
+relay/*.py text eol=lf
+relay/*.yml text eol=lf
+relay/*.service text eol=lf
