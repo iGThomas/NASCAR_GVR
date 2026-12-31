@@ -1829,3 +1829,10 @@ fails. The on-screen price then falls back to 1 credit, while the charge falls b
 With `[Coin] Enabled = true`, GvrSqlite adds plan 15000 once, when it first opens the database. The
 plan copies 15004's prices, books to the existing categories 15000 and 15003, and sets 4 credits per
 dollar. A copy of the database is kept as `game.db.before-coin`. Free Play installs are not changed.
+
+### 21.7 List speed in 1.5 and Team Racing
+
+The lists move 8 or 16 units per picture, and one driver is 180 units wide. The menus set no frame
+limit, so the monitor sets the pace. With the wheel half turned for one second the list moves 3
+drivers at 60 Hz and 11 at 240 Hz. The shim holds the picture rate at `[Display] MenuFps` by waiting
+in `SwapBuffers`. NASCAR Racing 1.1 times its list by the clock and needs no limit.

@@ -70,6 +70,6 @@ Other documents in this folder:
 
 ## Still open
 
-- **Only two game discs are supported:** NASCAR Racing v1.1 (050-0136-01) and NASCAR Team Racing 2.0.2. A user with the v1.5 disc got "entry point `?CardSwipeStop@GvrSmartDevice@@QAEHXZ` not found" in `NASCARPlugin.dll`. That function exists nowhere on the v1.1 disc, so v1.5 is a different build of the menu binaries. The installer's byte patches do not match it, and the installer logs "is not the expected OEM file - left unpatched". Supporting v1.5 would need that disc, to build a matching patch set.
+- **Three game discs are supported:** NASCAR Racing v1.1 (050-0136-01), NASCAR Racing 1.5 (build 1.5.0.206) and NASCAR Team Racing 2.0.2 (build 2.0.2.068). Each is a different build, so each has its own patch list in `Patches\`. The menus of 1.5 run on the same player as Team Racing.
 - Some operator screens that a home install does not need still call cabinet-only functions: golf leftovers, smart-card purchase screens and the motion test. (§12.1)
 - The "Game Crashed" message after an aborted race is the shell's wording for any unfinished race. It is not a crash. (§12.6)

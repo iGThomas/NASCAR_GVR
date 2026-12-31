@@ -41,6 +41,9 @@ NVCPL = re.compile(rb'(Gvr\.Launch\( "rundll32 nvcpl\.dll[^;\n]*, "", )0( \);)')
 # GvrDriverArt.exe). They get the numbers 18 and up; 17 is the unused career entry. The scene has 18 cards
 # and shows at most 13, so the cards take turns: card (gvrPos + k) mod 18 shows the driver k places from the
 # middle. The large picture of an added driver uses the career entry's spare one.
+# Pictures load in the background, and a card given a second picture while the first still loads keeps the
+# first. So the disc's own loading is taken out and gvrBind gives every card its picture once. The shared large
+# picture waits half a second between two drivers, hidden meanwhile.
 EXTRA_LOAD = b"""	try { this.gvrExtra(); } catch (x) { output("GVR extra drivers failed: " + x); }
 		// Make sure we don't overextend the number of available drivers
 		this.center			= centerDriver % this.driverList.length;
@@ -49,7 +52,7 @@ EXTRA_LOAD = b"""	try { this.gvrExtra(); } catch (x) { output("GVR extra drivers
 EXTRA_FUNCS = rb"""
 function gvrExtra()
 {
-	this.gvrCards = 0;
+	this.gvrCards = 0; this.gvrOnce = 0;
 	var on = "" + Gvr.Call("RegRead", RegPath, "ExtraDrivers");
 	if (on == "0" || on == "false") return;
 	var add = new Array(), has = ",", cards = this.parent.groups;
@@ -79,8 +82,18 @@ function gvrExtra()
 }
 function gvrBind()
 {
-	if (!this.gvrCards) return;
 	var n = this.driverList.length;
+	if (!this.gvrCards)
+	{
+		if (this.gvrOnce) return;
+		this.gvrOnce = 1;
+		for (var j = 0; j < n; j++)
+		{
+			this.gvrTex(this.driverList[j].renderObject.Picture, driverFaceTex[this.driverList[j].index]);
+			this.gvrTex(this.driverList[j].renderObject.Number, driverNumTex[this.driverList[j].index]);
+		}
+		return;
+	}
 	for (var k = -6; k < 7; k++)
 	{
 		var d = this.driverList[(this.center + k + n) % n], c = (this.gvrPos + k + 18) % 18, o = this.gvrCards[c];
@@ -99,6 +112,7 @@ function gvrTex(node, file)
 
 """
 DRIVER_SELECT = [
+    (re.compile(rb"\t\t\t\tvar faceTex\t.*?numTex\[0\]\.frozen\t\t= true;\n", re.S), b""),
     (b"""		// Make sure we don't overextend the number of available drivers
 		this.center			= centerDriver % this.driverList.length;
 """, EXTRA_LOAD),
@@ -114,17 +128,38 @@ DRIVER_NAMES = [
     (b"bigHeadIndex < driverNameTex.length", b"bigHeadIndex < 18"),
     (b"""	// Set and activate the bighead
 """, rb"""	var big = index;
+	this.gvrWant = 0;
 	if (index > 17)
 	{
-		big = 17;
-		var g = this.parent.BigHeads.groups[17], t = [g.Picture.Material604.Texture, g.Number.Material604.Texture];
-		for (var q = 0; q < 2; q++)
-		{
-			t[q].frozen = false;
-			t[q].remoteSource = this.texFolder + "\\Textures\\" + (q ? driverNumTex : driverFaceTex)[index];
-			t[q].frozen = true;
-		}
+		this.gvrWant = index;
+		big = this.gvrBig() ? 17 : -1;
 	}
+"""),
+    (b"""function onSlideOut()
+""", rb"""function gvrBig()
+{
+	if (this.gvrHave == this.gvrWant) return true;
+	if (presentation.realTime < this.gvrNext) return false;
+	var g = this.parent.BigHeads.groups[17], t = [g.Picture.Material604.Texture, g.Number.Material604.Texture];
+	for (var q = 0; q < 2; q++)
+	{
+		t[q].frozen = false;
+		t[q].remoteSource = this.texFolder + "\\Textures\\" + (q ? driverNumTex : driverFaceTex)[this.gvrWant];
+		t[q].frozen = true;
+	}
+	this.gvrHave = this.gvrWant;
+	this.gvrNext = presentation.realTime + 0.5;
+	g.position.x = -180.0;
+	g.Number.position.x = -170.0;
+	return true;
+}
+function onSlideOut()
+"""),
+    (b"""	if ( this.frameCounter > 7 )
+	{		
+""", b"""	if ( this.frameCounter > 7 )
+	{		
+		if (this.gvrWant) this.gvrBig();
 """),
     (b"if ( bigHeadIndex == index )", b"if ( bigHeadIndex == big )"),
 ]

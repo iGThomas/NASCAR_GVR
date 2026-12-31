@@ -143,6 +143,8 @@ Tested: MP3, 44.1 kHz, stereo, 128 and 320 kbps. Not tested: 48 kHz, mono, varia
 | Start-up took about 23 s: a fixed 15 s wait for the cabinet's I/O board to boot | `Shell.am`: wait 0.5 s, the same as NASCAR Racing 1.1. Start to attract takes about 9 s. | None |
 | Start-up froze when another window had the focus during loading | Cabinet display tweaks (`nvcpl`, `GammaSet`) are skipped and no longer pause the player (`Shell.am`) | None |
 | The race starts after the lobby even when another window is in front. NASCAR Racing 1.5 has this fix too | The menus stayed paused behind the other window, and the race never started | None |
+| Driver and track lists scroll at the arcade's speed on every monitor. NASCAR Racing 1.5 has this fix too | The lists moved a fixed step per picture. On a 144 or 240 Hz monitor a short tap skipped drivers | `[Display] MenuFps = 60` |
+| Menu text uses the newer version of the GVR NASCAR font. NASCAR Racing 1.5 has this fix too | The font of NASCAR Racing 1.1 has the same name. It stayed when that game was installed first | None |
 | Attract loop crashed at its third slide | The shim answers the IO-board messages a PC has no board for | None |
 | Attract script error every frame, because cabinet-to-cabinet linking is not installed | `NASCAR_Attract.am` checks for a missing packet | None |
 | Menu music silent: cabinet path `C:\NASCAR\Shell\Audio` | The shim points it at the install folder. *In memory.* | None |

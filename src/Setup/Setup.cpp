@@ -110,9 +110,9 @@ int main(void)
     }
     CloseHandle(z); CloseHandle(f);
 
-    // The 64-bit PowerShell on 64-bit Windows, exactly as Install.bat gets it: this program is 32-bit,
-    // and its "System32" would be redirected to the 32-bit PowerShell, which writes registry entries
-    // (Programs and Features) into the 32-bit view - seen 2026-11-11. Sysnative reaches the real one.
+    // The 64-bit PowerShell, exactly as Install.bat gets it. A 32-bit build of this program would be
+    // redirected to the 32-bit one, which writes Programs and Features into the wrong view; Sysnative
+    // reaches the real one from there.
     std::string ps = "powershell.exe";
     char win[MAX_PATH];
     if (GetWindowsDirectoryA(win, MAX_PATH)) {

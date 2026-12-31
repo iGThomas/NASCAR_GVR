@@ -50,6 +50,8 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 #include <setupapi.h>
 #include <hidsdi.h>
 #include <stdio.h>
@@ -1323,6 +1325,60 @@ static void taming_hook_opengl(void)
                ? "glGetString ok" : "glGetString FAILED (OpenGL may stay greyed out on some drivers)");
 }
 
+// ---------------------------------------------- menu speed on fast monitors (1.5 / 2.0.2)
+// Their driver and track lists move a fixed distance per picture, and nothing limits the pictures but the
+// monitor. At 240 Hz the lists ran four times too fast and a short tap skipped drivers. The arcade ran at 60,
+// so more than [Display] MenuFps pictures a second are held back. 1.1's lists move by the clock.
+typedef BOOL (WINAPI *PFN_SwapBuffers)(HDC);
+static PFN_SwapBuffers g_realSwapBuffers = NULL;
+static int g_menuFps = 60;                         // 0 = no limit
+
+static BOOL WINAPI hook_SwapBuffers(HDC dc)
+{
+    static LARGE_INTEGER freq, next, since;
+    static int frames = 0, reports = 0;
+    LARGE_INTEGER now;
+    if (!freq.QuadPart) { QueryPerformanceFrequency(&freq); timeBeginPeriod(1); QueryPerformanceCounter(&since); }
+    QueryPerformanceCounter(&now);
+    // Only when the menus really run too fast: waiting on top of a 60 Hz monitor's own pace loses pictures.
+    static LARGE_INTEGER from; static int n = 0; static bool tooFast = false;
+    if (g_menuFps > 0 && !tooFast) {
+        if (n == 0) from = now;
+        if (++n > 30) {
+            tooFast = (now.QuadPart - from.QuadPart) * g_menuFps * 11 < freq.QuadPart * 30 * 10;    // over 110 %
+            if (tooFast) shim_log("menus: held at %d pictures per second", g_menuFps);
+            n = 0;
+        }
+    }
+    if (tooFast && g_menuFps > 0) {
+        const LONGLONG step = freq.QuadPart / g_menuFps;
+        LONGLONG wait;
+        while ((wait = next.QuadPart - now.QuadPart) > 0) {
+            Sleep(wait * 1000 / freq.QuadPart > 1 ? 1 : 0);
+            QueryPerformanceCounter(&now);
+        }
+        next.QuadPart = now.QuadPart - next.QuadPart > step ? now.QuadPart + step : next.QuadPart + step;
+    }
+    ++frames;
+    if (now.QuadPart - since.QuadPart > freq.QuadPart * 10) {
+        if (reports < 6) { ++reports; shim_log("menus: %d pictures per second (limit %d)", (int)(frames * freq.QuadPart / (now.QuadPart - since.QuadPart)), g_menuFps); }
+        frames = 0; since = now;
+    }
+    return g_realSwapBuffers(dc);
+}
+
+static void menu_speed_hook(void)
+{
+    const BYTE* host = (const BYTE*)GetModuleHandleA(NULL);
+    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(host + ((const IMAGE_DOS_HEADER*)host)->e_lfanew);
+    if (nt->FileHeader.TimeDateStamp != 0x47C34847 || g_realSwapBuffers) return;        // 1.5 and 2.0.2 AMPlayer.exe
+    char ini[MAX_PATH];
+    if (shim_settings_path(ini, sizeof ini)) g_menuFps = GetPrivateProfileIntA("Display", "MenuFps", 60, ini);
+    if (g_menuFps < 0 || g_menuFps > 1000) g_menuFps = 60;
+    early_note(patch_import(GetModuleHandleA(NULL), "GDI32.dll", "SwapBuffers", (void*)hook_SwapBuffers, (void**)&g_realSwapBuffers)
+               ? "menu speed limit ok" : "menu speed limit FAILED (lists run too fast on fast monitors)");
+}
+
 // ---------------------------------------------- COM warm-up before the menus' .NET code runs
 // Both menu programs load GvrParseXml.dll (a mixed C++/.NET library) late, from a worker thread.
 // Its start-up runs .NET code INSIDE Windows' DLL-loading lock, and .NET's first contact with a
@@ -1587,6 +1643,7 @@ void pad_attach(HMODULE self, bool isShell)
     if (isShell) taming_hook_display();   // suppress the shell's cabinet display-mode launches
     if (isShell) taming_hook_aklog();     // 1.1: no AKLog2 stand-in; 1.5 / 2.0.2: this install's own
     if (isShell) taming_hook_opengl();    // OpenGL not greyed out on drivers with new names only
+    if (isShell) menu_speed_hook();       // 1.5 / 2.0.2 lists scroll at the arcade's speed on any monitor
     if (isShell) taming_hook_ddraw();     // DirectX device list: attached displays only, logged
     if (isShell) com_warm_up_start();     // COM ready before GvrParseXml.dll's .NET code runs
 }
